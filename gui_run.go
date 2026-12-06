@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"codeberg.org/loopthread/anvil/internal/gui/services"
+	"codeberg.org/loopthread/anvil/internal/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -15,6 +16,9 @@ import (
 var assets embed.FS
 
 func runGUI() {
+	if err := state.Init(""); err != nil {
+		log.Fatal(err)
+	}
 	app := application.New(application.Options{
 		Name:        "anvil",
 		Description: "Minecraft server manager",

@@ -1,0 +1,287 @@
+package instance
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"codeberg.org/loopthread/anvil/internal/core/config"
+	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/java"
+	"codeberg.org/loopthread/anvil/internal/core/rcon"
+	"codeberg.org/loopthread/anvil/internal/core/serverproc"
+
+	"github.com/google/uuid"
+)
+
+type CreateRequest struct {
+	Name          string
+	MCVersion     string
+	Loader        LoaderKind
+	LoaderVersion string
+	Port          int
+	MemoryMB      int
+	AutoRestart   bool
+}
+
+type Manager struct {
+	Paths  config.Paths
+	DB     *sql.DB
+	Java   *java.Manager
+	Proc   *serverproc.Manager
+	Events *events.Bus
+}
+
+func NewManager(paths config.Paths, db *sql.DB, j *java.Manager, p *serverproc.Manager, ev *events.Bus) *Manager {
+	return &Manager{Paths: paths, DB: db, Java: j, Proc: p, Events: ev}
+}
+
+func (m *Manager) Repo() *Repository { return NewRepository(m.DB) }
+
+func (m *Manager) List() ([]Instance, error) { return m.Repo().List() }
+
+func (m *Manager) Get(id string) (Instance, error) {
+	in, err := m.Repo().Get(id)
+	if err != nil {
+		return in, err
+	}
+	in.Paths = m.Paths
+	return in, nil
+}
+
+func (m *Manager) Delete(id string, deleteFiles bool) error {
+	in, err := m.Get(id)
+	if err != nil {
+		return err
+	}
+	if m.Proc.IsRunning(id) {
+		_ = m.Proc.Stop(id)
+	}
+	if err := m.Repo().Delete(id); err != nil {
+		return err
+	}
+	if deleteFiles {
+		os.RemoveAll(filepath.Join(m.Paths.Instances, in.ID))
+	}
+	return nil
+}
+
+func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, error) {
+	if req.Name == "" {
+		return Instance{}, fmt.Errorf("name required")
+	}
+	if req.MCVersion == "" {
+		return Instance{}, fmt.Errorf("mc version required")
+	}
+	if req.Loader == "" {
+		req.Loader = LoaderVanilla
+	}
+	if req.Port == 0 {
+		req.Port = 25565
+	}
+	if req.MemoryMB == 0 {
+		req.MemoryMB = 2048
+	}
+
+	id := slug(req.Name)
+	if id == "" {
+		id = uuid.NewString()[:8]
+	}
+	// ensure unique
+	if _, err := m.Repo().Get(id); err == nil {
+		id = id + "-" + uuid.NewString()[:4]
+	}
+
+	instDir := filepath.Join(m.Paths.Instances, id)
+	serverDir := filepath.Join(instDir, "server")
+	if err := os.MkdirAll(serverDir, 0o755); err != nil {
+		return Instance{}, err
+	}
+
+	major := RequiredJava(req.MCVersion, req.Loader)
+	rt, err := m.Java.Ensure(ctx, major)
+	if err != nil {
+		return Instance{}, fmt.Errorf("java ensure: %w", err)
+	}
+
+	// resolve loader version
+	lv := req.LoaderVersion
+	switch req.Loader {
+	case LoaderFabric:
+		if lv == "" {
+			lv, err = latestFabricLoader(req.MCVersion)
+			if err != nil {
+				return Instance{}, err
+			}
+		}
+	case LoaderForge:
+		if lv == "" {
+			lv, err = latestForgeVersion(req.MCVersion)
+			if err != nil {
+				return Instance{}, err
+			}
+		}
+	}
+
+	if err := installServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, m.Events); err != nil {
+		return Instance{}, fmt.Errorf("install server: %w", err)
+	}
+
+	rconPass := randomString(16)
+	in := Instance{
+		ID:            id,
+		Name:          req.Name,
+		MCVersion:     req.MCVersion,
+		Loader:        req.Loader,
+		LoaderVersion: lv,
+		JavaID:        rt.ID,
+		Port:          req.Port,
+		RCONPort:      req.Port + 10, // simple
+		RCONPassword:  rconPass,
+		MemoryMB:      req.MemoryMB,
+		CreatedAt:     time.Now().UTC(),
+		UpdatedAt:     time.Now().UTC(),
+	}
+	if err := m.Repo().Create(in); err != nil {
+		return Instance{}, err
+	}
+	// write server.properties
+	_ = writeServerProperties(serverDir, in)
+	_ = writeInstanceToml(filepath.Join(instDir, "instance.toml"), in)
+	in.Paths = m.Paths
+	return in, nil
+}
+
+func (m *Manager) Start(ctx context.Context, id string) error {
+	in, err := m.Get(id)
+	if err != nil {
+		return err
+	}
+	rt, err := m.javaRuntime(in.JavaID)
+	if err != nil {
+		return err
+	}
+	serverDir := filepath.Join(m.Paths.Instances, id, "server")
+	spec := serverproc.StartSpec{
+		InstanceID:  id,
+		WorkDir:     serverDir,
+		AutoRestart: false,
+		RCONPort:    in.RCONPort,
+		RCONPass:    in.RCONPassword,
+	}
+	switch in.Loader {
+	case LoaderVanilla:
+		spec.JavaPath = m.Java.JavaBinary(rt)
+		spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
+	case LoaderFabric:
+		spec.JavaPath = m.Java.JavaBinary(rt)
+		spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
+	case LoaderForge:
+		script := runtimeScript(serverDir)
+		if script != "" {
+			if strings.HasSuffix(strings.ToLower(script), ".bat") {
+				spec.Command = []string{"cmd", "/c", script}
+			} else {
+				spec.Command = []string{"sh", script}
+			}
+		} else {
+			spec.JavaPath = m.Java.JavaBinary(rt)
+			spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
+		}
+	}
+	return m.Proc.Start(ctx, spec)
+}
+
+func (m *Manager) Stop(id string) error { return m.Proc.Stop(id) }
+
+func (m *Manager) Restart(ctx context.Context, id string) error {
+	_ = m.Proc.Stop(id)
+	time.Sleep(2 * time.Second)
+	return m.Start(ctx, id)
+}
+
+func (m *Manager) SendCommand(id, cmd string) error {
+	in, err := m.Get(id)
+	if err != nil {
+		return err
+	}
+	// Prefer RCON so commands work across processes.
+	if c, err := rcon.Dial(fmt.Sprintf("127.0.0.1:%d", in.RCONPort), in.RCONPassword, 5*time.Second); err == nil {
+		defer c.Close()
+		_, err := c.Command(cmd)
+		return err
+	}
+	return m.Proc.SendCommand(id, cmd)
+}
+
+func (m *Manager) Logs(id string, n int) []string { return m.Proc.Logs(id, n) }
+
+func (m *Manager) Status(id string) serverproc.ProcessInfo { return m.Proc.Status(id) }
+
+func (m *Manager) Stats(id string) map[string]any { return m.Proc.Stats(id) }
+
+func (m *Manager) javaRuntime(id string) (java.Runtime, error) {
+	rts, err := m.Java.List()
+	if err != nil {
+		return java.Runtime{}, err
+	}
+	for _, r := range rts {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return java.Runtime{}, fmt.Errorf("java runtime %s not found", id)
+}
+
+// RequiredJava maps MC version to required Java major.
+func RequiredJava(mcVersion string, loader LoaderKind) int {
+	// normalize
+	v := mcVersion
+	if cmpVersion(v, "1.17") < 0 {
+		return 8
+	}
+	if cmpVersion(v, "1.20.5") < 0 {
+		return 17
+	}
+	return 21
+}
+
+func cmpVersion(a, b string) int {
+	// simple dot compare
+	pa := splitVer(a)
+	pb := splitVer(b)
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		va, vb := 0, 0
+		if i < len(pa) {
+			va = atoi(pa[i])
+		}
+		if i < len(pb) {
+			vb = atoi(pb[i])
+		}
+		if va != vb {
+			if va < vb {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+func splitVer(s string) []string {
+	s = trimMC(s)
+	return split(s, ".")
+}
+
+func trimMC(s string) string {
+	s = stringsTrimSpace(s)
+	return s
+}

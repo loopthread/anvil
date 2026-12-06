@@ -14,9 +14,42 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as instance$0 from "../../core/instance/models.js";
 
-/**
- * ListInstances returns all instances.
- */
+export function CreateInstance(req: instance$0.CreateRequest): $CancellablePromise<instance$0.Instance> {
+    return $Call.ByID(4100049230, req);
+}
+
+export function DeleteInstance(id: string, deleteFiles: boolean): $CancellablePromise<void> {
+    return $Call.ByID(852389649, id, deleteFiles);
+}
+
 export function ListInstances(): $CancellablePromise<instance$0.Instance[] | null> {
     return $Call.ByID(964563259);
+}
+
+export function Logs(id: string, n: number): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3665863722, id, n);
+}
+
+export function RestartInstance(id: string): $CancellablePromise<void> {
+    return $Call.ByID(4111158995, id);
+}
+
+export function SendCommand(id: string, cmd: string): $CancellablePromise<void> {
+    return $Call.ByID(289844128, id, cmd);
+}
+
+export function StartInstance(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3561679888, id);
+}
+
+export function Stats(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(4142778608, id);
+}
+
+export function Status(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(996257987, id);
+}
+
+export function StopInstance(id: string): $CancellablePromise<void> {
+    return $Call.ByID(911323518, id);
 }
