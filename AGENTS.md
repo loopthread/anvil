@@ -5,6 +5,10 @@
 Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
 Module path: `codeberg.org/loopthread/anvil`.
 
+## Compatibility
+
+Anvil is under active, fast-paced development and makes **no backwards-compatibility promises until the first release**. Prefer changing APIs, database schemas, on-disk layouts and generated code over keeping legacy code paths or compatibility shims. Data migrations will be introduced when the initial release is made.
+
 ## Commands
 
 - Build desktop binary: `go build .` (embeds `frontend/dist`, so build the frontend first)
@@ -25,6 +29,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - Global runtime state lives in `internal/state` (`state.Init`).
 - `internal/core/procreg` is the on-disk process registry; `serverproc.Manager` owns process state and uses it so CLI and GUI processes can share running servers.
 - `internal/core/safepath` guards archive extraction; use `safepath.Join` for any zip/tar entry name.
+- `internal/core/progress` publishes structured task events on the event bus; the GUI bridges them to the frontend as `anvil:progress` and the CLI renders them to stderr.
 
 ## Data and persistence
 
@@ -67,7 +72,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 
 - `go build .` writes `anvil.exe`/`anvil` in the repo root; remove it after building.
 - Instance creation skips server install when `SkipServerInstall` is true (used by modpack install).
-- Java runtimes are discovered from disk under `<data>/java/temurin/`; `java.Manager.List()` scans that tree.
+- Java runtimes live in stable per-major slots under `<data>/java/runtimes/temurin-<major>/`, each with a `runtime.json`; `java.Manager.List()` reads them.
 - RCON password/port come from the instance record; RCON auth expects a single response packet.
 - Process state is not only in memory: `serverproc` consults `procreg` under `<data>/run`. A server started by another process (or a crashed GUI/CLI) is still visible, stoppable and loggable.
 - `anvil instance start` runs in the foreground and blocks until the server stops; `anvil instance stop` from another terminal stops it.

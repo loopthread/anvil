@@ -9,13 +9,16 @@ modpacks from CurseForge and Modrinth.
 ## Features
 
 - **One core**: the GUI and CLI are thin adapters over the same `internal/core` code.
-- **Isolated instances**: each server has its own directory, config, port and Java runtime.
+- **Isolated instances**: each server has its own directory, config and port, and references a shared managed Java runtime.
 - **Loaders**: vanilla, Fabric and Forge (installed through their official installers).
-- **No host Java needed**: Anvil downloads and manages its own Temurin runtimes
-  (Java 8, 17, 21 and 25 as required).
+- **No host Java needed**: Anvil downloads and manages its own Temurin JREs
+  (Java 8, 11, 17, 21 and 25 as required), one stable runtime slot per major version.
 - **Current Minecraft versions**: the version list and required Java come from
   Mojang's version manifest, so new releases (including the year-based `26.x`
   line) appear automatically.
+- **Live progress**: downloads, extraction, installs, backups and exports report
+  progress with speed and ETA, and can be cancelled from the GUI or with Ctrl+C
+  in the CLI.
 - **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`,
   CurseForge zip).
 - **Backups**: world zips, restore, and per-instance scheduled backups.
@@ -60,8 +63,10 @@ anvil instance restore ID [--file BACKUP.zip]
 anvil instance players ID
 anvil instance rcon ID "command"
 anvil instance crashlogs ID
+anvil instance props get ID [key]
+anvil instance props set ID key=value
 anvil java list
-anvil java install [--major 8|17|21|25]
+anvil java install [--major 8|11|17|21|25]
 anvil java remove ID
 anvil modpack search QUERY [--provider modrinth|curseforge] [--mc V] [--loader L] [--limit N]
 anvil modpack versions PROJECT-ID [--provider ...] [--mc V] [--loader L]
@@ -82,10 +87,13 @@ The desktop app mirrors the CLI, organized in four sections:
 - **Instances** — create instances; console (search, level filter, pause, autoscroll,
   command history); players (online list, kick/ban/op/whitelist, whitelist on/off/list);
   RCON transcript with quick commands and broadcasts; backups, scheduled backups,
-  restore, and crash reports.
+  restore, crash reports; server.properties editor and config file browser.
 - **Modpacks** — search Modrinth/CurseForge, pick a version, install as a new
   instance, then update/sync/export installed packs.
-- **Java** — list, install and remove the Temurin runtimes Anvil uses.
+- **Java** — list, install, update and remove the Temurin JREs Anvil uses.
+
+Long-running operations appear inline where they were started and in the
+activity dock in the bottom-right corner, with a cancel button.
 
 ## Build
 
@@ -113,9 +121,9 @@ Defaults to the OS user data directory. Override with `--data-dir` or `ANVIL_DAT
 
 ```
 <data>/
-  anvil.db              # SQLite index (instances, mods, java, modpacks)
+  anvil.db              # SQLite index (instances, mods, modpacks)
   instances/<id>/       # instance.toml + server/ (the Minecraft server root)
-  java/temurin/         # managed Java runtimes
+  java/runtimes/        # managed Temurin JREs, one slot per major version
   backups/<id>/         # world backup zips
   cache/                # downloads and modpack exports
   run/<id>.json         # live process registry (PID, log path)

@@ -7,7 +7,7 @@ Vue 3 + TypeScript + Vite UI for Anvil, the Minecraft server manager.
 - `src/App.vue` — app shell: sidebar navigation, top bar, view routing.
 - `src/views/` — top-level screens (Dashboard, Instances, Modpacks, Java).
 - `src/components/` — reusable UI (instance detail, console, players, RCON, backups, dialogs…).
-- `src/lib/` — shared state, formatting helpers, toasts, confirm dialogs, bindings wrapper.
+- `src/lib/` — shared state, formatting helpers, toasts, confirm dialogs, progress store, bindings wrapper.
 - `src/styles.css` — design tokens and global styles.
 - `bindings/` — generated Wails bindings. Do not edit; regenerate with
   `wails3 generate bindings -clean=true -ts -i` from the repo root.
