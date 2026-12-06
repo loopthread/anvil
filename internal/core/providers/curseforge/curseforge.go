@@ -13,18 +13,18 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/download"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/safepath"
 )
 
 type Provider struct {
-	Events *events.Bus
 	APIKey string
 }
 
-func New(ev *events.Bus, apiKey string) *Provider { return &Provider{Events: ev, APIKey: apiKey} }
+func New(apiKey string) *Provider { return &Provider{APIKey: apiKey} }
 
 func (p *Provider) ID() modpack.ProviderKind { return modpack.ProviderCurseForge }
 
@@ -158,7 +158,7 @@ func (p *Provider) downloadURL(ctx context.Context, modID, fileID string) (strin
 	return result.Data, nil
 }
 
-func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Version, progress func(string)) error {
+func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Version, task *progress.Task) error {
 	// v.DownloadURL should point to modpack zip
 	if v.DownloadURL == "" {
 		u, err := p.downloadURL(ctx, v.ProjectID, v.ID)
@@ -168,7 +168,8 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 		v.DownloadURL = u
 	}
 	cacheFile := filepath.Join(serverDir, ".modpack_download.zip")
-	if err := downloadFile(ctx, v.DownloadURL, cacheFile, p.Events); err != nil {
+	task.Stage("Downloading modpack archive")
+	if err := download.ToFile(ctx, nil, v.DownloadURL, cacheFile, nil, task); err != nil {
 		return err
 	}
 	defer os.Remove(cacheFile)
@@ -213,13 +214,23 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 	}
 
 	// download mods
+	required := 0
+	for _, mf := range manifest.Files {
+		if mf.Required {
+			required++
+		}
+	}
+	done := 0
 	for _, mf := range manifest.Files {
 		if !mf.Required {
 			continue
 		}
-		if progress != nil {
-			progress(fmt.Sprintf("Downloading mod %d/%d", mf.ProjectID, mf.FileID))
+		if err := ctx.Err(); err != nil {
+			return err
 		}
+		done++
+		task.Steps(done, required)
+		task.Stage("Resolving mod file")
 		// get file info
 		url := fmt.Sprintf("https://api.curseforge.com/v1/mods/%d/files/%d", mf.ProjectID, mf.FileID)
 		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -257,7 +268,8 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
 		}
-		if err := downloadFile(ctx, dlURL, dest, p.Events); err != nil {
+		task.Stage("Downloading " + fileRes.Data.FileName)
+		if err := download.ToFile(ctx, nil, dlURL, dest, nil, task); err != nil {
 			return err
 		}
 	}
@@ -267,34 +279,43 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 	if manifest.Overrides != "" {
 		overrideDir = manifest.Overrides
 	}
+	var overrides []*zip.File
 	for _, f := range r.File {
-		if strings.HasPrefix(f.Name, overrideDir+"/") {
-			rel := strings.TrimPrefix(f.Name, overrideDir+"/")
-			if rel == "" || strings.HasSuffix(f.Name, "/") {
-				continue
-			}
-			dest, err := safepath.Join(serverDir, rel)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				return err
-			}
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			out, err := os.Create(dest)
-			if err != nil {
-				rc.Close()
-				return err
-			}
-			_, err = io.Copy(out, rc)
-			out.Close()
+		if strings.HasPrefix(f.Name, overrideDir+"/") && !strings.HasSuffix(f.Name, "/") {
+			overrides = append(overrides, f)
+		}
+	}
+	for i, f := range overrides {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(f.Name, overrideDir+"/")
+		if rel == "" {
+			continue
+		}
+		dest, err := safepath.Join(serverDir, rel)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
+		task.Steps(i+1, len(overrides))
+		task.Stage("Extracting overrides")
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.Create(dest)
+		if err != nil {
 			rc.Close()
-			if err != nil {
-				return err
-			}
+			return err
+		}
+		_, err = io.Copy(task.Writer(out), rc)
+		out.Close()
+		rc.Close()
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -329,24 +350,3 @@ func urlEncode(s string) string {
 	return url.QueryEscape(s)
 }
 
-func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download status %d", resp.StatusCode)
-	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		f.Close()
-		os.Remove(dest)
-		return err
-	}
-	return f.Close()
-}

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -40,7 +39,7 @@ var modpackSearchCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		kind := modpack.ProviderKind(mpProvider)
 		loader := instance.LoaderKind(mpLoader)
-		res, err := state.Modpack.Search(context.Background(), kind, modpack.SearchFilters{
+		res, err := state.Modpack.Search(cmd.Context(), kind, modpack.SearchFilters{
 			Query:     strings.Join(args, " "),
 			MCVersion: mpMC,
 			Loader:    loader,
@@ -69,7 +68,7 @@ var modpackVersionsCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		kind := modpack.ProviderKind(mpProvider)
-		versions, err := state.Modpack.GetVersions(context.Background(), kind, args[0], mpMC, instance.LoaderKind(mpLoader))
+		versions, err := state.Modpack.GetVersions(cmd.Context(), kind, args[0], mpMC, instance.LoaderKind(mpLoader))
 		if err != nil {
 			return err
 		}
@@ -98,7 +97,7 @@ var modpackInstallCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		kind := modpack.ProviderKind(args[0])
-		in, err := state.Modpack.Install(context.Background(), kind, args[1], args[2], mpInstallName, mpInstallPort, mpInstallMemory)
+		in, err := state.Modpack.Install(cmd.Context(), kind, args[1], args[2], mpInstallName, mpInstallPort, mpInstallMemory)
 		if err != nil {
 			return err
 		}
@@ -118,7 +117,7 @@ var modpackUpdateCmd = &cobra.Command{
 	Short: "Update an instance's modpack",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		v, updated, err := state.Modpack.Update(context.Background(), args[0])
+		v, updated, err := state.Modpack.Update(cmd.Context(), args[0])
 		if err != nil {
 			return err
 		}
@@ -136,7 +135,7 @@ var modpackSyncCmd = &cobra.Command{
 	Short: "Sync an instance's mods to its modpack",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if err := state.Modpack.Sync(context.Background(), args[0]); err != nil {
+		if err := state.Modpack.Sync(cmd.Context(), args[0]); err != nil {
 			return err
 		}
 		fmt.Println("Synced")
@@ -154,7 +153,7 @@ var modpackExportCmd = &cobra.Command{
 	Short: "Export an instance as a modpack",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		out, err := state.Modpack.Export(context.Background(), args[0], mpExportFormat, mpExportOut)
+		out, err := state.Modpack.Export(cmd.Context(), args[0], mpExportFormat, mpExportOut)
 		if err != nil {
 			return err
 		}

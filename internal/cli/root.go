@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"codeberg.org/loopthread/anvil/internal/cli/commands"
 	"codeberg.org/loopthread/anvil/internal/state"
@@ -27,11 +31,29 @@ func init() {
 }
 
 func Execute() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// Restore default signal handling once cancelled, so a second Ctrl+C can
+	// always force quit a stuck operation.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	rootCmd.SetContext(ctx)
+	var stopProgress func()
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		// skip init for version/help maybe, but init is cheap
-		return state.Init(state.DataDir)
+		if err := state.Init(state.DataDir); err != nil {
+			return err
+		}
+		stopProgress = startProgressRenderer(os.Stderr, state.Events)
+		return nil
 	}
-	return rootCmd.Execute()
+	err := rootCmd.Execute()
+	if stopProgress != nil {
+		stopProgress()
+	}
+	return err
 }
 
 var versionCmd = &cobra.Command{

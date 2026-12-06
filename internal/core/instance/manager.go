@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/java"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/rcon"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
 
@@ -34,15 +34,15 @@ type CreateRequest struct {
 }
 
 type Manager struct {
-	Paths  config.Paths
-	DB     *sql.DB
-	Java   *java.Manager
-	Proc   *serverproc.Manager
-	Events *events.Bus
+	Paths    config.Paths
+	DB       *sql.DB
+	Java     *java.Manager
+	Proc     *serverproc.Manager
+	Progress *progress.Manager
 }
 
-func NewManager(paths config.Paths, db *sql.DB, j *java.Manager, p *serverproc.Manager, ev *events.Bus) *Manager {
-	return &Manager{Paths: paths, DB: db, Java: j, Proc: p, Events: ev}
+func NewManager(paths config.Paths, db *sql.DB, j *java.Manager, p *serverproc.Manager, prog *progress.Manager) *Manager {
+	return &Manager{Paths: paths, DB: db, Java: j, Proc: p, Progress: prog}
 }
 
 func (m *Manager) Repo() *Repository { return NewRepository(m.DB) }
@@ -58,24 +58,38 @@ func (m *Manager) Get(id string) (Instance, error) {
 	return in, nil
 }
 
-func (m *Manager) Delete(id string, deleteFiles bool) error {
+func (m *Manager) Delete(id string, deleteFiles bool) (err error) {
 	in, err := m.Get(id)
 	if err != nil {
 		return err
 	}
+	task := m.Progress.Start(context.Background(), progress.KindInstanceDelete, "Deleting “"+in.Name+"”", id)
+	task.Cancelable(false)
+	defer func() { task.End(err) }()
 	if m.Proc.IsRunning(id) {
-		_ = m.Stop(id)
+		task.Stage("Stopping the server")
+		_ = m.stop(id, task)
 	}
+	task.Stage("Removing the instance")
 	if err := m.Repo().Delete(id); err != nil {
 		return err
 	}
 	if deleteFiles {
-		os.RemoveAll(filepath.Join(m.Paths.Instances, in.ID))
+		task.Stage("Deleting server files")
+		if err := progress.RemoveAll(task.Ctx(context.Background()), filepath.Join(m.Paths.Instances, in.ID), task); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, error) {
+	return m.CreateWith(ctx, req, nil)
+}
+
+// CreateWith creates an instance, reporting into parent when given (a modpack
+// install already owns a task). It starts its own task when parent is nil.
+func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *progress.Task) (in Instance, err error) {
 	if req.Name == "" {
 		return Instance{}, fmt.Errorf("name required")
 	}
@@ -96,6 +110,15 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	default:
 		return Instance{}, fmt.Errorf("unsupported loader %q (supported: vanilla, fabric, forge)", req.Loader)
 	}
+
+	task := parent
+	if task == nil {
+		task = m.Progress.Start(ctx, progress.KindInstanceCreate, "Creating instance “"+req.Name+"”", "")
+		defer func() { task.End(err) }()
+	} else {
+		task.Detail("Creating instance “" + req.Name + "”")
+	}
+	ctx = task.Ctx(ctx)
 
 	id := slug(req.Name)
 	if id == "" {
@@ -122,7 +145,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	}()
 
 	major := ResolveRequiredJava(ctx, req.MCVersion)
-	rt, err := m.Java.Ensure(ctx, major)
+	rt, err := m.Java.EnsureWith(ctx, major, task)
 	if err != nil {
 		return Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
@@ -147,7 +170,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	}
 
 	if !req.SkipServerInstall {
-		if err := InstallServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, m.Events); err != nil {
+		if err := InstallServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, task); err != nil {
 			return Instance{}, fmt.Errorf("install server: %w", err)
 		}
 	}
@@ -156,7 +179,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	if err != nil {
 		return Instance{}, err
 	}
-	in := Instance{
+	in = Instance{
 		ID:             id,
 		Name:           req.Name,
 		MCVersion:      req.MCVersion,
@@ -180,6 +203,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	_ = WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in)
 	in.Paths = m.Paths
 	created = true
+	task.SetInstanceID(in.ID)
 	return in, nil
 }
 
@@ -226,16 +250,30 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 // Stop stops a running server. When the server was started by another Anvil
 // process, it is asked to shut down cleanly over RCON first, since this
 // process has no stdin handle to it.
-func (m *Manager) Stop(id string) error {
-	if m.Proc.HasLocal(id) {
-		return m.Proc.Stop(id)
-	}
+func (m *Manager) Stop(id string) (err error) {
 	if !m.Proc.IsRunning(id) {
 		return fmt.Errorf("instance %s is not running", id)
 	}
+	title := "Stopping server"
+	if in, gerr := m.Get(id); gerr == nil {
+		title = "Stopping “" + in.Name + "”"
+	}
+	task := m.Progress.Start(context.Background(), progress.KindServerStop, title, id)
+	task.Cancelable(false)
+	defer func() { task.End(err) }()
+	return m.stop(id, task)
+}
+
+func (m *Manager) stop(id string, task *progress.Task) error {
+	if m.Proc.HasLocal(id) {
+		task.Stage("Waiting for the server to shut down")
+		return m.Proc.Stop(id)
+	}
 	// Ask the owning server to shut down cleanly over RCON. Only wait for it
 	// when the request actually reached the server.
+	task.Stage("Asking the server to shut down")
 	if _, err := m.RCONCommand(id, "stop"); err == nil {
+		task.Stage("Waiting for the server to shut down")
 		if m.Proc.WaitStopped(id, 30*time.Second) {
 			return nil
 		}
@@ -245,7 +283,7 @@ func (m *Manager) Stop(id string) error {
 
 func (m *Manager) Restart(ctx context.Context, id string) error {
 	if m.Proc.IsRunning(id) {
-		if err := m.Proc.Stop(id); err != nil {
+		if err := m.Stop(id); err != nil {
 			return err
 		}
 	}

@@ -11,24 +11,24 @@ import (
 	"path/filepath"
 
 	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 )
 
 type Manager struct {
 	Paths       config.Paths
 	DB          *sql.DB
-	Events      *events.Bus
+	Progress    *progress.Manager
 	InstanceMgr *instance.Manager
 	Providers   map[ProviderKind]Provider
 	ModStore    *ModStore
 }
 
-func NewManager(paths config.Paths, db *sql.DB, inst *instance.Manager, providers map[ProviderKind]Provider, ev *events.Bus) *Manager {
+func NewManager(paths config.Paths, db *sql.DB, inst *instance.Manager, providers map[ProviderKind]Provider, prog *progress.Manager) *Manager {
 	return &Manager{
 		Paths:       paths,
 		DB:          db,
-		Events:      ev,
+		Progress:    prog,
 		InstanceMgr: inst,
 		Providers:   providers,
 		ModStore:    NewModStore(db),
@@ -59,7 +59,7 @@ func (m *Manager) GetVersions(ctx context.Context, kind ProviderKind, projectID,
 	return p.GetVersions(ctx, projectID, mcVersion, loader)
 }
 
-func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, versionID, name string, port, memory int) (instance.Instance, error) {
+func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, versionID, name string, port, memory int) (in instance.Instance, err error) {
 	p, err := m.provider(kind)
 	if err != nil {
 		return instance.Instance{}, err
@@ -93,7 +93,10 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if loader == "" {
 		loader = instance.LoaderVanilla
 	}
-	in, err := m.InstanceMgr.Create(ctx, instance.CreateRequest{
+	task := m.Progress.Start(ctx, progress.KindModpackInstall, "Installing modpack “"+name+"”", "")
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
+	in, err = m.InstanceMgr.CreateWith(ctx, instance.CreateRequest{
 		Name:              name,
 		MCVersion:         v.MCVersion,
 		Loader:            loader,
@@ -103,10 +106,11 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 		SkipServerInstall: true,
 		ModpackID:         projectID,
 		ModpackVersion:    v.ID,
-	})
+	}, task)
 	if err != nil {
 		return instance.Instance{}, err
 	}
+	task.SetInstanceID(in.ID)
 	installed := false
 	defer func() {
 		if !installed {
@@ -115,7 +119,7 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	}()
 	serverDir := filepath.Join(m.Paths.Instances, in.ID, "server")
 	// install server base
-	rt, err := m.InstanceMgr.Java.Ensure(ctx, instance.ResolveRequiredJava(ctx, v.MCVersion))
+	rt, err := m.InstanceMgr.Java.EnsureWith(ctx, instance.ResolveRequiredJava(ctx, v.MCVersion), task)
 	if err != nil {
 		return instance.Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
@@ -123,14 +127,10 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if lv == "" && loader == instance.LoaderFabric {
 		lv, _ = instance.LatestFabricLoader(v.MCVersion)
 	}
-	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, lv, rt, m.Events); err != nil {
+	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, lv, rt, task); err != nil {
 		return instance.Instance{}, fmt.Errorf("install server: %w", err)
 	}
-	if err := p.Install(ctx, serverDir, v, func(s string) {
-		if m.Events != nil {
-			m.Events.Publish("modpack.progress."+in.ID, s)
-		}
-	}); err != nil {
+	if err := p.Install(ctx, serverDir, v, task); err != nil {
 		return instance.Instance{}, err
 	}
 	_ = instance.WriteServerProperties(serverDir, in)
@@ -139,7 +139,7 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	return in, nil
 }
 
-func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool, error) {
+func (m *Manager) Update(ctx context.Context, instanceID string) (v Version, updated bool, err error) {
 	in, err := m.InstanceMgr.Get(instanceID)
 	if err != nil {
 		return Version{}, false, err
@@ -147,6 +147,10 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 	if in.ModpackID == "" {
 		return Version{}, false, fmt.Errorf("instance has no modpack")
 	}
+	task := m.Progress.Start(ctx, progress.KindModpackUpdate, "Updating “"+in.Name+"”", instanceID)
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
+	task.Stage("Checking for updates")
 	// infer the provider: we don't store one, so probe each provider for this project
 	var p Provider
 	for _, candidate := range m.Providers {
@@ -169,41 +173,38 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 	}
 	// find version object
 	versions, _ := p.GetVersions(ctx, in.ModpackID, in.MCVersion, in.Loader)
-	var v Version
-	for _, ver := range versions {
-		if ver.ID == newV.ID {
-			v = ver
+	var ver Version
+	for _, cand := range versions {
+		if cand.ID == newV.ID {
+			ver = cand
 			break
 		}
 	}
-	if v.ID == "" {
-		v = newV
+	if ver.ID == "" {
+		ver = newV
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	// clear mods
+	task.Stage("Clearing old mods")
 	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
 		return Version{}, false, err
 	}
 	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
 		return Version{}, false, err
 	}
-	if err := p.Install(ctx, serverDir, v, func(s string) {
-		if m.Events != nil {
-			m.Events.Publish("modpack.progress."+instanceID, s)
-		}
-	}); err != nil {
+	if err := p.Install(ctx, serverDir, ver, task); err != nil {
 		return Version{}, false, err
 	}
 	// update instance record
-	if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID); err != nil {
+	if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, ver.ID); err != nil {
 		return Version{}, false, err
 	}
-	in.ModpackVersion = v.ID
+	in.ModpackVersion = ver.ID
 	_ = instance.WriteServerProperties(serverDir, in)
-	return v, true, nil
+	return ver, true, nil
 }
 
-func (m *Manager) Sync(ctx context.Context, instanceID string) error {
+func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 	in, err := m.InstanceMgr.Get(instanceID)
 	if err != nil {
 		return err
@@ -211,6 +212,10 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) error {
 	if in.ModpackID == "" {
 		return fmt.Errorf("instance has no modpack")
 	}
+	task := m.Progress.Start(ctx, progress.KindModpackSync, "Syncing “"+in.Name+"”", instanceID)
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
+	task.Stage("Resolving modpack")
 	// find provider
 	var p Provider
 	for _, candidate := range m.Providers {
@@ -245,23 +250,20 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) error {
 		}
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
+	task.Stage("Clearing old mods")
 	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
 		return err
 	}
-	if err := p.Install(ctx, serverDir, v, func(s string) {
-		if m.Events != nil {
-			m.Events.Publish("modpack.progress."+instanceID, s)
-		}
-	}); err != nil {
+	if err := p.Install(ctx, serverDir, v, task); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string) (string, error) {
+func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string) (out string, err error) {
 	if format != "modrinth" && format != "curseforge" {
 		return "", fmt.Errorf("unsupported export format %q (use modrinth or curseforge)", format)
 	}
@@ -269,6 +271,9 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 	if err != nil {
 		return "", err
 	}
+	task := m.Progress.Start(ctx, progress.KindModpackExport, "Exporting “"+in.Name+"”", instanceID)
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	if outPath == "" {
 		ext := "zip"
@@ -290,8 +295,16 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 		return "", err
 	}
 
-	// add overrides
+	// Collect the override files first so progress has a total.
+	type exportFile struct {
+		path string
+		arc  string
+		size int64
+	}
+	var files []exportFile
+	var total int64
 	overrideDirs := []string{"config", "defaultconfigs", "scripts", "kubejs", "mods"}
+	task.Stage("Collecting files")
 	for _, d := range overrideDirs {
 		src := filepath.Join(serverDir, d)
 		if _, err := os.Stat(src); err != nil {
@@ -308,19 +321,34 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 			if err != nil {
 				return err
 			}
-			arcName := filepath.ToSlash(filepath.Join("overrides", rel))
-			w, err := zw.Create(arcName)
-			if err != nil {
-				return err
-			}
-			file, err := os.Open(path)
-			if err != nil {
-				return err
-			}
-			defer file.Close()
-			_, err = io.Copy(w, file)
-			return err
+			files = append(files, exportFile{
+				path: path,
+				arc:  filepath.ToSlash(filepath.Join("overrides", rel)),
+				size: info.Size(),
+			})
+			total += info.Size()
+			return nil
 		})
+		if err != nil {
+			return fail(err)
+		}
+	}
+	task.StageProgress("Compressing files", 0, total, progress.UnitBytes)
+	for i, ef := range files {
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+		task.Steps(i+1, len(files))
+		w, err := zw.Create(ef.arc)
+		if err != nil {
+			return fail(err)
+		}
+		file, err := os.Open(ef.path)
+		if err != nil {
+			return fail(err)
+		}
+		_, err = io.Copy(task.Writer(w), file)
+		file.Close()
 		if err != nil {
 			return fail(err)
 		}

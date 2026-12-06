@@ -73,7 +73,7 @@ var instanceCreateCmd = &cobra.Command{
 	Use:   "create",
 	Short: "Create a new server instance",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		in, err := state.Inst.Create(context.Background(), instance.CreateRequest{
+		in, err := state.Inst.Create(cmd.Context(), instance.CreateRequest{
 			Name:          createName,
 			MCVersion:     createMC,
 			Loader:        instance.LoaderKind(createLoader),
@@ -106,7 +106,7 @@ var instanceStartCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id := args[0]
-		if err := state.Inst.Start(context.Background(), id); err != nil {
+		if err := state.Inst.Start(context.WithoutCancel(cmd.Context()), id); err != nil {
 			return err
 		}
 		fmt.Println("Started", id, "(Ctrl+C to stop)")
@@ -148,7 +148,7 @@ var instanceRestartCmd = &cobra.Command{
 	Short: "Restart an instance",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if err := state.Inst.Restart(context.Background(), args[0]); err != nil {
+		if err := state.Inst.Restart(cmd.Context(), args[0]); err != nil {
 			return err
 		}
 		fmt.Println("Restarted", args[0])
@@ -201,7 +201,7 @@ var instanceBackupCmd = &cobra.Command{
 	Short: "Create a world backup for an instance",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		bk, err := state.Backup.Create(context.Background(), args[0])
+		bk, err := state.Backup.Create(cmd.Context(), args[0])
 		if err != nil {
 			return err
 		}
@@ -225,7 +225,7 @@ var instanceRestoreCmd = &cobra.Command{
 			}
 			restoreFile = bks[0].Path
 		}
-		if err := state.Backup.Restore(context.Background(), args[0], restoreFile); err != nil {
+		if err := state.Backup.Restore(cmd.Context(), args[0], restoreFile); err != nil {
 			return err
 		}
 		fmt.Println("Restored", args[0], "from", restoreFile)

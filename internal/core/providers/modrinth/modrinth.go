@@ -12,17 +12,16 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/download"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/safepath"
 )
 
-type Provider struct {
-	Events *events.Bus
-}
+type Provider struct{}
 
-func New(ev *events.Bus) *Provider { return &Provider{Events: ev} }
+func New() *Provider { return &Provider{} }
 
 func (p *Provider) ID() modpack.ProviderKind { return modpack.ProviderModrinth }
 
@@ -165,10 +164,11 @@ func (p *Provider) GetVersions(ctx context.Context, projectID, mcVersion string,
 	return out, nil
 }
 
-func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Version, progress func(string)) error {
+func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Version, task *progress.Task) error {
 	// download .mrpack
 	cacheFile := filepath.Join(serverDir, ".modpack_download.mrpack")
-	if err := downloadFile(ctx, v.DownloadURL, cacheFile, p.Events); err != nil {
+	task.Stage("Downloading modpack archive")
+	if err := download.ToFile(ctx, nil, v.DownloadURL, cacheFile, nil, task); err != nil {
 		return err
 	}
 	defer os.Remove(cacheFile)
@@ -205,9 +205,11 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 		return fmt.Errorf("modrinth.index.json missing")
 	}
 
-	// determine loader version from dependencies
 	// install mods
-	for _, mf := range index.Files {
+	for i, mf := range index.Files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		dest, err := safepath.Join(serverDir, mf.Path)
 		if err != nil {
 			return err
@@ -224,43 +226,51 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 			// skip
 			continue
 		}
-		if progress != nil {
-			progress("Downloading " + filepath.Base(mf.Path))
-		}
-		if err := downloadFile(ctx, url, dest, p.Events); err != nil {
+		task.Steps(i+1, len(index.Files))
+		task.Stage("Downloading " + filepath.Base(mf.Path))
+		if err := download.ToFile(ctx, nil, url, dest, nil, task); err != nil {
 			return err
 		}
 	}
 
 	// extract overrides
+	var overrides []*zip.File
 	for _, f := range r.File {
-		if strings.HasPrefix(f.Name, "overrides/") {
-			rel := strings.TrimPrefix(f.Name, "overrides/")
-			if rel == "" || strings.HasSuffix(f.Name, "/") {
-				continue
-			}
-			dest, err := safepath.Join(serverDir, rel)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				return err
-			}
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			out, err := os.Create(dest)
-			if err != nil {
-				rc.Close()
-				return err
-			}
-			_, err = io.Copy(out, rc)
-			out.Close()
+		if strings.HasPrefix(f.Name, "overrides/") && !strings.HasSuffix(f.Name, "/") {
+			overrides = append(overrides, f)
+		}
+	}
+	for i, f := range overrides {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(f.Name, "overrides/")
+		if rel == "" {
+			continue
+		}
+		dest, err := safepath.Join(serverDir, rel)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
+		task.Steps(i+1, len(overrides))
+		task.Stage("Extracting overrides")
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.Create(dest)
+		if err != nil {
 			rc.Close()
-			if err != nil {
-				return err
-			}
+			return err
+		}
+		_, err = io.Copy(task.Writer(out), rc)
+		out.Close()
+		rc.Close()
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -294,24 +304,3 @@ func urlEncodeJSON(v interface{}) string {
 	return url.QueryEscape(string(b))
 }
 
-func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download status %d", resp.StatusCode)
-	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		f.Close()
-		os.Remove(dest)
-		return err
-	}
-	return f.Close()
-}

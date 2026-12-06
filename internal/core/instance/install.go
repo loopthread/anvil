@@ -5,31 +5,32 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/download"
 	"codeberg.org/loopthread/anvil/internal/core/java"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 )
 
-func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, ev *events.Bus) error {
+func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	switch loader {
 	case LoaderVanilla:
-		return installVanilla(ctx, serverDir, mcVersion, ev)
+		return installVanilla(ctx, serverDir, mcVersion, task)
 	case LoaderFabric:
-		return installFabric(ctx, serverDir, mcVersion, loaderVersion, rt, ev)
+		return installFabric(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderForge:
-		return installForge(ctx, serverDir, mcVersion, loaderVersion, rt, ev)
+		return installForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	default:
 		return fmt.Errorf("unsupported loader %s", loader)
 	}
 }
 
-func installVanilla(ctx context.Context, serverDir, mcVersion string, ev *events.Bus) error {
+func installVanilla(ctx context.Context, serverDir, mcVersion string, task *progress.Task) error {
+	task.Stage("Resolving Minecraft " + mcVersion)
 	versions, err := fetchVersionManifest(ctx)
 	if err != nil {
 		return err
@@ -44,7 +45,8 @@ func installVanilla(ctx context.Context, serverDir, mcVersion string, ev *events
 	if versionURL == "" {
 		return fmt.Errorf("mc version %s not found", mcVersion)
 	}
-	vresp, err := http.Get(versionURL)
+	req, _ := http.NewRequestWithContext(ctx, "GET", versionURL, nil)
+	vresp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -63,10 +65,11 @@ func installVanilla(ctx context.Context, serverDir, mcVersion string, ev *events
 		return fmt.Errorf("no server download for %s", mcVersion)
 	}
 	dest := filepath.Join(serverDir, "server.jar")
-	return downloadToFile(ctx, vjson.Downloads.Server.URL, dest, ev, "server.download")
+	task.Stage("Downloading server jar")
+	return download.ToFile(ctx, nil, vjson.Downloads.Server.URL, dest, nil, task)
 }
 
-func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, ev *events.Bus) error {
+func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	// latest installer version
 	instVer, err := latestFabricInstaller()
 	if err != nil {
@@ -74,12 +77,14 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 	}
 	installerURL := fmt.Sprintf("https://maven.fabricmc.net/net/fabricmc/fabric-installer/%s/fabric-installer-%s.jar", instVer, instVer)
 	installerPath := filepath.Join(serverDir, "fabric-installer.jar")
-	if err := downloadToFile(ctx, installerURL, installerPath, ev, "server.download"); err != nil {
+	task.Stage("Downloading Fabric installer")
+	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
 		return err
 	}
 	// run installer
+	task.Stage("Running Fabric installer")
 	javaBin := java.BinaryPath(rt)
-	cmd := exec.Command(javaBin, "-jar", installerPath, "server", "-mcversion", mcVersion, "-loader", loaderVersion, "-downloadMinecraft")
+	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath, "server", "-mcversion", mcVersion, "-loader", loaderVersion, "-downloadMinecraft")
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -89,14 +94,16 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 	return nil
 }
 
-func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string, rt java.Runtime, ev *events.Bus) error {
+func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string, rt java.Runtime, task *progress.Task) error {
 	installerURL := fmt.Sprintf("https://maven.minecraftforge.net/net/minecraftforge/forge/%s-%s/forge-%s-%s-installer.jar", mcVersion, forgeVersion, mcVersion, forgeVersion)
 	installerPath := filepath.Join(serverDir, "forge-installer.jar")
-	if err := downloadToFile(ctx, installerURL, installerPath, ev, "server.download"); err != nil {
+	task.Stage("Downloading Forge installer")
+	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
 		return err
 	}
+	task.Stage("Running Forge installer")
 	javaBin := java.BinaryPath(rt)
-	cmd := exec.Command(javaBin, "-jar", installerPath, "--installServer")
+	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath, "--installServer")
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -184,52 +191,6 @@ func latestForgeVersion(mcVersion string) (string, error) {
 		return v, nil
 	}
 	return "", fmt.Errorf("no forge version for %s", mcVersion)
-}
-
-func downloadToFile(ctx context.Context, url, dest string, ev *events.Bus, topic string) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download status %d", resp.StatusCode)
-	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	total := resp.ContentLength
-	var downloaded int64
-	buf := make([]byte, 32*1024)
-	for {
-		n, rerr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, werr := f.Write(buf[:n]); werr != nil {
-				f.Close()
-				os.Remove(dest)
-				return werr
-			}
-			downloaded += int64(n)
-			if ev != nil && total > 0 {
-				ev.Publish(topic, map[string]any{"downloaded": downloaded, "total": total})
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			f.Close()
-			os.Remove(dest)
-			return rerr
-		}
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(dest)
-		return err
-	}
-	return nil
 }
 
 func runtimeScript(serverDir string) string {

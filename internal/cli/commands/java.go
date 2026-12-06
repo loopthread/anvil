@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"fmt"
 
 	"codeberg.org/loopthread/anvil/internal/state"
@@ -45,7 +44,7 @@ var javaInstallCmd = &cobra.Command{
 	Use:   "install",
 	Short: "Install a Temurin Java runtime",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		rt, err := state.Java.Ensure(context.Background(), javaInstallMajor)
+		rt, err := state.Java.Ensure(cmd.Context(), javaInstallMajor)
 		if err != nil {
 			return err
 		}

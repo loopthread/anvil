@@ -55,15 +55,15 @@ func Init(dataDir string) error {
 	Java = jm
 	pm := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
 	Proc = pm
-	im := instance.NewManager(paths, db, jm, pm, ev)
+	im := instance.NewManager(paths, db, jm, pm, prog)
 	Inst = im
 	apiKey := os.Getenv("CURSEFORGE_API_KEY")
 	providers := map[modpack.ProviderKind]modpack.Provider{
-		modpack.ProviderModrinth:   modrinth.New(ev),
-		modpack.ProviderCurseForge: curseforge.New(ev, apiKey),
+		modpack.ProviderModrinth:   modrinth.New(),
+		modpack.ProviderCurseForge: curseforge.New(apiKey),
 	}
-	Modpack = modpack.NewManager(paths, db, im, providers, ev)
-	bm := backup.NewManager(paths, im, pm, ev)
+	Modpack = modpack.NewManager(paths, db, im, providers, prog)
+	bm := backup.NewManager(paths, im, pm, ev, prog)
 	Backup = bm
 	bm.StartScheduler(context.Background())
 	return nil

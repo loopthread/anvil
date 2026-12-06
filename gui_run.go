@@ -6,6 +6,7 @@ import (
 	"embed"
 	"log"
 
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/gui/services"
 	"codeberg.org/loopthread/anvil/internal/state"
 
@@ -28,6 +29,7 @@ func runGUI() {
 			application.NewService(&services.ModpackService{}),
 			application.NewService(&services.BackupService{}),
 			application.NewService(&services.JavaService{}),
+			application.NewService(&services.ProgressService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -36,6 +38,7 @@ func runGUI() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	go bridgeEvents(app)
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Anvil",
@@ -47,5 +50,19 @@ func runGUI() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// bridgeEvents forwards task progress from the core event bus to the
+// frontend as Wails events.
+func bridgeEvents(app *application.App) {
+	if state.Events == nil {
+		return
+	}
+	ch := state.Events.Subscribe(progress.Topic, 512)
+	for ev := range ch {
+		if p, ok := ev.Data.(progress.Event); ok {
+			app.Event.Emit("anvil:progress", p)
+		}
 	}
 }

@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/loopthread/anvil/internal/core/archive"
 	"codeberg.org/loopthread/anvil/internal/core/config"
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
 )
 
@@ -27,29 +28,39 @@ type Backup struct {
 }
 
 type Manager struct {
-	Paths  config.Paths
-	Inst   *instance.Manager
-	Proc   *serverproc.Manager
-	Events *events.Bus
+	Paths    config.Paths
+	Inst     *instance.Manager
+	Proc     *serverproc.Manager
+	Events   *events.Bus
+	Progress *progress.Manager
 }
 
-func NewManager(paths config.Paths, inst *instance.Manager, proc *serverproc.Manager, ev *events.Bus) *Manager {
-	return &Manager{Paths: paths, Inst: inst, Proc: proc, Events: ev}
+func NewManager(paths config.Paths, inst *instance.Manager, proc *serverproc.Manager, ev *events.Bus, prog *progress.Manager) *Manager {
+	return &Manager{Paths: paths, Inst: inst, Proc: proc, Events: ev, Progress: prog}
 }
 
 func (m *Manager) Dir(instID string) string {
 	return filepath.Join(m.Paths.Backups, instID)
 }
 
-func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
-	if _, err := m.Inst.Get(instID); err != nil {
+func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err error) {
+	in, err := m.Inst.Get(instID)
+	if err != nil {
 		return Backup{}, err
 	}
+	task := m.Progress.Start(ctx, progress.KindBackupCreate, "Backing up “"+in.Name+"”", instID)
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
 	if m.Proc.IsRunning(instID) {
 		// best-effort save
+		task.Stage("Saving the world")
 		_ = m.Inst.SendCommand(instID, "save-all")
-		time.Sleep(2 * time.Second)
+		select {
+		case <-time.After(2 * time.Second):
+		case <-ctx.Done():
+			return Backup{}, ctx.Err()
+		}
 	}
 	if err := os.MkdirAll(m.Dir(instID), 0o755); err != nil {
 		return Backup{}, err
@@ -68,7 +79,16 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 		_ = os.Remove(path)
 		return Backup{}, err
 	}
-	// walk server dir, include world dirs and small config files
+
+	// Collect the files to include first so the progress bar has a total.
+	type entry struct {
+		path string
+		rel  string
+		size int64
+	}
+	var entries []entry
+	var total int64
+	task.Stage("Scanning server files")
 	err = filepath.Walk(serverDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
@@ -101,20 +121,33 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 		if strings.HasPrefix(rel, "logs/") {
 			return nil
 		}
-		w, err := zw.Create(rel)
-		if err != nil {
-			return err
-		}
-		src, err := os.Open(p)
-		if err != nil {
-			return nil
-		}
-		_, err = io.Copy(w, src)
-		src.Close()
-		return err
+		entries = append(entries, entry{path: p, rel: rel, size: info.Size()})
+		total += info.Size()
+		return nil
 	})
 	if err != nil {
 		return fail(err)
+	}
+
+	task.StageProgress("Compressing backup", 0, total, progress.UnitBytes)
+	for i, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+		task.Steps(i+1, len(entries))
+		w, err := zw.Create(e.rel)
+		if err != nil {
+			return fail(err)
+		}
+		src, err := os.Open(e.path)
+		if err != nil {
+			continue
+		}
+		_, err = io.Copy(task.Writer(w), src)
+		src.Close()
+		if err != nil {
+			return fail(err)
+		}
 	}
 	if err := zw.Close(); err != nil {
 		_ = f.Close()
@@ -129,7 +162,7 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 	if err != nil {
 		return Backup{}, err
 	}
-	bk := Backup{
+	bk = Backup{
 		ID:         name,
 		InstanceID: instID,
 		Path:       path,
@@ -175,57 +208,33 @@ func (m *Manager) List(instID string) ([]Backup, error) {
 	return out, nil
 }
 
-func (m *Manager) Restore(ctx context.Context, instID, backupPath string) error {
-	if _, err := m.Inst.Get(instID); err != nil {
+func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err error) {
+	in, err := m.Inst.Get(instID)
+	if err != nil {
 		return err
 	}
+	task := m.Progress.Start(ctx, progress.KindBackupRestore, "Restoring “"+in.Name+"”", instID)
+	// Replacing world files halfway is not recoverable, so this cannot be cancelled.
+	task.Cancelable(false)
+	defer func() { task.End(err) }()
+	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
 	if m.Proc.IsRunning(instID) {
+		task.Stage("Stopping the server")
 		_ = m.Inst.Stop(instID)
 		// wait
 		for i := 0; i < 30; i++ {
 			if !m.Proc.IsRunning(instID) {
 				break
 			}
-			time.Sleep(time.Second)
-		}
-	}
-	zr, err := zip.OpenReader(backupPath)
-	if err != nil {
-		return err
-	}
-	defer zr.Close()
-	for _, f := range zr.File {
-		target, err := safepath.Join(serverDir, f.Name)
-		if err != nil {
-			return err
-		}
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
+			select {
+			case <-time.After(time.Second):
+			case <-ctx.Done():
+				return ctx.Err()
 			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		out, err := os.Create(target)
-		if err != nil {
-			return err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			out.Close()
-			return err
-		}
-		_, err = io.Copy(out, rc)
-		rc.Close()
-		out.Close()
-		if err != nil {
-			return err
 		}
 	}
-	return nil
+	return archive.ExtractZip(ctx, backupPath, serverDir, "Restoring backup files", task)
 }
 
 func (m *Manager) Delete(path string) error {
