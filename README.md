@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icons/anvil-icon.svg" width="96" height="96" alt="Anvil icon" />
+</p>
+
 # Anvil — Minecraft Server Manager
 
 A Prism Launcher-style manager for the **server** side of Minecraft.
