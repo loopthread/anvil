@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/safepath"
 )
 
 type Provider struct {
@@ -69,38 +72,6 @@ func (p *Provider) Search(ctx context.Context, f modpack.SearchFilters) ([]modpa
 	return out, nil
 }
 
-func (p *Provider) GetProject(ctx context.Context, id string) (modpack.Project, error) {
-	url := "https://api.curseforge.com/v1/mods/" + id
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	p.headers(req)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return modpack.Project{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return modpack.Project{}, fmt.Errorf("curseforge project status %d", resp.StatusCode)
-	}
-	var result struct {
-		Data struct {
-			ID            int    `json:"id"`
-			Name          string `json:"name"`
-			Summary       string `json:"summary"`
-			DownloadCount int    `json:"downloadCount"`
-		} `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return modpack.Project{}, err
-	}
-	return modpack.Project{
-		ID:          fmt.Sprintf("%d", result.Data.ID),
-		Provider:    modpack.ProviderCurseForge,
-		Name:        result.Data.Name,
-		Description: result.Data.Summary,
-		Downloads:   result.Data.DownloadCount,
-	}, nil
-}
-
 func (p *Provider) GetVersions(ctx context.Context, projectID, mcVersion string, loader instance.LoaderKind) ([]modpack.Version, error) {
 	url := "https://api.curseforge.com/v1/mods/" + projectID + "/files"
 	if mcVersion != "" {
@@ -148,7 +119,7 @@ func (p *Provider) GetVersions(ctx context.Context, projectID, mcVersion string,
 		dlURL := f.DownloadURL
 		if dlURL == "" {
 			// fetch download url
-			dlURL, _ = p.downloadURL(projectID, fmt.Sprintf("%d", f.ID))
+			dlURL, _ = p.downloadURL(ctx, projectID, fmt.Sprintf("%d", f.ID))
 		}
 		out = append(out, modpack.Version{
 			ID:          fmt.Sprintf("%d", f.ID),
@@ -166,9 +137,9 @@ func (p *Provider) GetVersions(ctx context.Context, projectID, mcVersion string,
 	return out, nil
 }
 
-func (p *Provider) downloadURL(modID, fileID string) (string, error) {
+func (p *Provider) downloadURL(ctx context.Context, modID, fileID string) (string, error) {
 	url := "https://api.curseforge.com/v1/mods/" + modID + "/files/" + fileID + "/download-url"
-	req, _ := http.NewRequest("GET", url, nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	p.headers(req)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -190,7 +161,7 @@ func (p *Provider) downloadURL(modID, fileID string) (string, error) {
 func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Version, progress func(string)) error {
 	// v.DownloadURL should point to modpack zip
 	if v.DownloadURL == "" {
-		u, err := p.downloadURL(v.ProjectID, v.ID)
+		u, err := p.downloadURL(ctx, v.ProjectID, v.ID)
 		if err != nil {
 			return err
 		}
@@ -263,14 +234,29 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 				DownloadURL string `json:"downloadUrl"`
 			} `json:"data"`
 		}
-		json.NewDecoder(resp.Body).Decode(&fileRes)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return fmt.Errorf("curseforge file status %d", resp.StatusCode)
+		}
+		err = json.NewDecoder(resp.Body).Decode(&fileRes)
 		resp.Body.Close()
+		if err != nil {
+			return err
+		}
 		dlURL := fileRes.Data.DownloadURL
 		if dlURL == "" {
-			dlURL, _ = p.downloadURL(fmt.Sprintf("%d", mf.ProjectID), fmt.Sprintf("%d", mf.FileID))
+			dlURL, _ = p.downloadURL(ctx, fmt.Sprintf("%d", mf.ProjectID), fmt.Sprintf("%d", mf.FileID))
 		}
-		dest := filepath.Join(serverDir, "mods", fileRes.Data.FileName)
-		os.MkdirAll(filepath.Dir(dest), 0o755)
+		if fileRes.Data.FileName == "" {
+			return fmt.Errorf("curseforge file %d has no file name", mf.FileID)
+		}
+		dest, err := safepath.Join(filepath.Join(serverDir, "mods"), fileRes.Data.FileName)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
 		if err := downloadFile(ctx, dlURL, dest, p.Events); err != nil {
 			return err
 		}
@@ -287,33 +273,60 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 			if rel == "" || strings.HasSuffix(f.Name, "/") {
 				continue
 			}
-			dest := filepath.Join(serverDir, filepath.FromSlash(rel))
-			os.MkdirAll(filepath.Dir(dest), 0o755)
+			dest, err := safepath.Join(serverDir, rel)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return err
+			}
 			rc, err := f.Open()
 			if err != nil {
-				continue
+				return err
 			}
 			out, err := os.Create(dest)
 			if err != nil {
 				rc.Close()
-				continue
+				return err
 			}
-			io.Copy(out, rc)
+			_, err = io.Copy(out, rc)
 			out.Close()
 			rc.Close()
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
 func (p *Provider) CheckUpdate(ctx context.Context, inst instance.Instance) (modpack.Version, bool, error) {
-	// CurseForge modpack update detection not implemented fully; return false
-	return modpack.Version{}, false, nil
+	if inst.ModpackID == "" {
+		return modpack.Version{}, false, fmt.Errorf("no modpack")
+	}
+	versions, err := p.GetVersions(ctx, inst.ModpackID, inst.MCVersion, inst.Loader)
+	if err != nil {
+		return modpack.Version{}, false, err
+	}
+	if len(versions) == 0 {
+		return modpack.Version{}, false, nil
+	}
+	latest := versions[0]
+	latestID, _ := strconv.Atoi(latest.ID)
+	for _, v := range versions[1:] {
+		if id, _ := strconv.Atoi(v.ID); id > latestID {
+			latest = v
+			latestID = id
+		}
+	}
+	if latest.ID != inst.ModpackVersion {
+		return latest, true, nil
+	}
+	return latest, false, nil
 }
 
 func urlEncode(s string) string {
-	r := strings.NewReplacer(" ", "%20")
-	return r.Replace(s)
+	return url.QueryEscape(s)
 }
 
 func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
@@ -323,14 +336,17 @@ func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download status %d", resp.StatusCode)
 	}
 	f, err := os.Create(dest)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, resp.Body)
-	return err
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		os.Remove(dest)
+		return err
+	}
+	return f.Close()
 }

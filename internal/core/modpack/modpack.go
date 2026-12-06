@@ -58,7 +58,6 @@ type InstalledMod struct {
 type Provider interface {
 	ID() ProviderKind
 	Search(ctx context.Context, f SearchFilters) ([]Project, error)
-	GetProject(ctx context.Context, id string) (Project, error)
 	GetVersions(ctx context.Context, projectID, mcVersion string, loader instance.LoaderKind) ([]Version, error)
 	Install(ctx context.Context, serverDir string, v Version, progress func(string)) error
 	CheckUpdate(ctx context.Context, inst instance.Instance) (Version, bool, error)

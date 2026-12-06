@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,7 +64,7 @@ func (m *Manager) Delete(id string, deleteFiles bool) error {
 		return err
 	}
 	if m.Proc.IsRunning(id) {
-		_ = m.Proc.Stop(id)
+		_ = m.Stop(id)
 	}
 	if err := m.Repo().Delete(id); err != nil {
 		return err
@@ -90,6 +91,11 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	if req.MemoryMB == 0 {
 		req.MemoryMB = 2048
 	}
+	switch req.Loader {
+	case LoaderVanilla, LoaderFabric, LoaderForge:
+	default:
+		return Instance{}, fmt.Errorf("unsupported loader %q (supported: vanilla, fabric, forge)", req.Loader)
+	}
 
 	id := slug(req.Name)
 	if id == "" {
@@ -102,11 +108,20 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 
 	instDir := filepath.Join(m.Paths.Instances, id)
 	serverDir := filepath.Join(instDir, "server")
+	_, statErr := os.Stat(instDir)
+	dirExisted := statErr == nil
 	if err := os.MkdirAll(serverDir, 0o755); err != nil {
 		return Instance{}, err
 	}
+	// Remove the half-created instance directory if anything below fails.
+	created := false
+	defer func() {
+		if !created && !dirExisted {
+			_ = os.RemoveAll(instDir)
+		}
+	}()
 
-	major := RequiredJava(req.MCVersion, req.Loader)
+	major := ResolveRequiredJava(ctx, req.MCVersion)
 	rt, err := m.Java.Ensure(ctx, major)
 	if err != nil {
 		return Instance{}, fmt.Errorf("java ensure: %w", err)
@@ -137,7 +152,10 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 		}
 	}
 
-	rconPass := randomString(16)
+	rconPass, err := randomString(16)
+	if err != nil {
+		return Instance{}, err
+	}
 	in := Instance{
 		ID:             id,
 		Name:           req.Name,
@@ -161,6 +179,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	_ = WriteServerProperties(serverDir, in)
 	_ = WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in)
 	in.Paths = m.Paths
+	created = true
 	return in, nil
 }
 
@@ -184,10 +203,10 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	switch in.Loader {
 	case LoaderVanilla:
 		spec.JavaPath = m.Java.JavaBinary(rt)
-		spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
+		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 	case LoaderFabric:
 		spec.JavaPath = m.Java.JavaBinary(rt)
-		spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
+		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
 	case LoaderForge:
 		script := runtimeScript(serverDir)
 		if script != "" {
@@ -198,17 +217,38 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 			}
 		} else {
 			spec.JavaPath = m.Java.JavaBinary(rt)
-			spec.Args = []string{"-Xmx" + itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
+			spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 		}
 	}
 	return m.Proc.Start(ctx, spec)
 }
 
-func (m *Manager) Stop(id string) error { return m.Proc.Stop(id) }
+// Stop stops a running server. When the server was started by another Anvil
+// process, it is asked to shut down cleanly over RCON first, since this
+// process has no stdin handle to it.
+func (m *Manager) Stop(id string) error {
+	if m.Proc.HasLocal(id) {
+		return m.Proc.Stop(id)
+	}
+	if !m.Proc.IsRunning(id) {
+		return fmt.Errorf("instance %s is not running", id)
+	}
+	// Ask the owning server to shut down cleanly over RCON. Only wait for it
+	// when the request actually reached the server.
+	if _, err := m.RCONCommand(id, "stop"); err == nil {
+		if m.Proc.WaitStopped(id, 30*time.Second) {
+			return nil
+		}
+	}
+	return m.Proc.Stop(id)
+}
 
 func (m *Manager) Restart(ctx context.Context, id string) error {
-	_ = m.Proc.Stop(id)
-	time.Sleep(2 * time.Second)
+	if m.Proc.IsRunning(id) {
+		if err := m.Proc.Stop(id); err != nil {
+			return err
+		}
+	}
 	return m.Start(ctx, id)
 }
 
@@ -356,11 +396,6 @@ func (m *Manager) Say(id, msg string) error {
 	return err
 }
 
-func (m *Manager) StopViaRCON(id string) error {
-	_, err := m.RCONCommand(id, "stop")
-	return err
-}
-
 // ---- Log search ----
 
 func (m *Manager) LogsFiltered(id, query string, n int) []string {
@@ -381,10 +416,7 @@ func (m *Manager) LogsFiltered(id, query string, n int) []string {
 // ---- Backup interval ----
 
 func (m *Manager) SetBackupInterval(id string, hours int) error {
-	if err := m.Repo().SetBackupInterval(id, hours); err != nil {
-		return err
-	}
-	return nil
+	return m.Repo().SetBackupInterval(id, hours)
 }
 
 // ---- Crash reports ----
@@ -411,6 +443,29 @@ func (m *Manager) CrashReports(id string) ([]string, error) {
 	return out, nil
 }
 
+// CrashReportContent returns the contents of one of the instance's crash reports.
+func (m *Manager) CrashReportContent(id, path string) (string, error) {
+	reports, err := m.CrashReports(id)
+	if err != nil {
+		return "", err
+	}
+	allowed := false
+	for _, r := range reports {
+		if r == path {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return "", fmt.Errorf("crash report not found")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
 func (m *Manager) javaRuntime(id string) (java.Runtime, error) {
 	rts, err := m.Java.List()
 	if err != nil {
@@ -424,12 +479,16 @@ func (m *Manager) javaRuntime(id string) (java.Runtime, error) {
 	return java.Runtime{}, fmt.Errorf("java runtime %s not found", id)
 }
 
-// RequiredJava maps MC version to required Java major.
-func RequiredJava(mcVersion string, loader LoaderKind) int {
-	// normalize
-	v := mcVersion
+// RequiredJava maps MC version to required Java major. It is a fallback for
+// when Mojang's version metadata cannot be fetched (see ResolveRequiredJava).
+func RequiredJava(mcVersion string) int {
+	v := strings.TrimSpace(mcVersion)
 	if cmpVersion(v, "1.17") < 0 {
 		return 8
+	}
+	// Year-based versions (26.x and later) require Java 25.
+	if cmpVersion(v, "26") >= 0 {
+		return 25
 	}
 	if cmpVersion(v, "1.20.5") < 0 {
 		return 17
@@ -438,9 +497,8 @@ func RequiredJava(mcVersion string, loader LoaderKind) int {
 }
 
 func cmpVersion(a, b string) int {
-	// simple dot compare
-	pa := splitVer(a)
-	pb := splitVer(b)
+	pa := strings.Split(a, ".")
+	pb := strings.Split(b, ".")
 	n := len(pa)
 	if len(pb) > n {
 		n = len(pb)
@@ -448,10 +506,10 @@ func cmpVersion(a, b string) int {
 	for i := 0; i < n; i++ {
 		va, vb := 0, 0
 		if i < len(pa) {
-			va = atoi(pa[i])
+			va, _ = strconv.Atoi(pa[i])
 		}
 		if i < len(pb) {
-			vb = atoi(pb[i])
+			vb, _ = strconv.Atoi(pb[i])
 		}
 		if va != vb {
 			if va < vb {
@@ -461,14 +519,4 @@ func cmpVersion(a, b string) int {
 		}
 	}
 	return 0
-}
-
-func splitVer(s string) []string {
-	s = trimMC(s)
-	return split(s, ".")
-}
-
-func trimMC(s string) string {
-	s = stringsTrimSpace(s)
-	return s
 }

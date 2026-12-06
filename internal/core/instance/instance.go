@@ -21,21 +21,21 @@ const (
 
 // Instance is a single Minecraft server instance.
 type Instance struct {
-	ID             string
-	Name           string
-	MCVersion      string
-	Loader         LoaderKind
-	LoaderVersion  string
-	JavaID         string
-	Port           int
-	RCONPort       int
-	RCONPassword   string
-	MemoryMB       int
-	ModpackID      string
-	ModpackVersion string
+	ID                  string
+	Name                string
+	MCVersion           string
+	Loader              LoaderKind
+	LoaderVersion       string
+	JavaID              string
+	Port                int
+	RCONPort            int
+	RCONPassword        string
+	MemoryMB            int
+	ModpackID           string
+	ModpackVersion      string
 	BackupIntervalHours int
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 
 	// Paths is populated by the manager, not persisted.
 	Paths config.Paths `json:"-"`
@@ -84,7 +84,6 @@ func (r *Repository) Get(id string) (Instance, error) {
 }
 
 func (r *Repository) Create(in Instance) error {
-	now := time.Now().UTC().Format(time.RFC3339)
 	if in.CreatedAt.IsZero() {
 		in.CreatedAt = time.Now().UTC()
 	}
@@ -94,7 +93,6 @@ func (r *Repository) Create(in Instance) error {
 	_, err := r.db.Exec(`INSERT INTO instances (id,name,mc_version,loader,loader_version,java_id,port,rcon_port,rcon_password,memory_mb,modpack_id,modpack_version,backup_interval_hours,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.Name, in.MCVersion, string(in.Loader), in.LoaderVersion, in.JavaID, in.Port, in.RCONPort, in.RCONPassword, in.MemoryMB, in.ModpackID, in.ModpackVersion, in.BackupIntervalHours,
 		in.CreatedAt.UTC().Format(time.RFC3339), in.UpdatedAt.UTC().Format(time.RFC3339))
-	_ = now
 	return err
 }
 

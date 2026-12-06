@@ -15,6 +15,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/safepath"
 )
 
 type Provider struct {
@@ -72,37 +73,6 @@ func (p *Provider) Search(ctx context.Context, f modpack.SearchFilters) ([]modpa
 		})
 	}
 	return out, nil
-}
-
-func (p *Provider) GetProject(ctx context.Context, id string) (modpack.Project, error) {
-	url := "https://api.modrinth.com/v2/project/" + id
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return modpack.Project{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return modpack.Project{}, fmt.Errorf("modrinth project status %d", resp.StatusCode)
-	}
-	var pr struct {
-		ID          string `json:"id"`
-		Slug        string `json:"slug"`
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		Downloads   int    `json:"downloads"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&pr); err != nil {
-		return modpack.Project{}, err
-	}
-	return modpack.Project{
-		ID:          pr.ID,
-		Provider:    modpack.ProviderModrinth,
-		Slug:        pr.Slug,
-		Name:        pr.Title,
-		Description: pr.Description,
-		Downloads:   pr.Downloads,
-	}, nil
 }
 
 func (p *Provider) GetVersions(ctx context.Context, projectID, mcVersion string, loader instance.LoaderKind) ([]modpack.Version, error) {
@@ -238,8 +208,13 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 	// determine loader version from dependencies
 	// install mods
 	for _, mf := range index.Files {
-		dest := filepath.Join(serverDir, filepath.FromSlash(mf.Path))
-		os.MkdirAll(filepath.Dir(dest), 0o755)
+		dest, err := safepath.Join(serverDir, mf.Path)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
 		// find download url
 		url := ""
 		if len(mf.URLs) > 0 {
@@ -255,11 +230,6 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 		if err := downloadFile(ctx, url, dest, p.Events); err != nil {
 			return err
 		}
-		// verify sha1 if present
-		if sha, ok := mf.Hashes["sha1"]; ok && sha != "" {
-			// optional
-			_ = sha
-		}
 	}
 
 	// extract overrides
@@ -269,20 +239,28 @@ func (p *Provider) Install(ctx context.Context, serverDir string, v modpack.Vers
 			if rel == "" || strings.HasSuffix(f.Name, "/") {
 				continue
 			}
-			dest := filepath.Join(serverDir, filepath.FromSlash(rel))
-			os.MkdirAll(filepath.Dir(dest), 0o755)
+			dest, err := safepath.Join(serverDir, rel)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return err
+			}
 			rc, err := f.Open()
 			if err != nil {
-				continue
+				return err
 			}
 			out, err := os.Create(dest)
 			if err != nil {
 				rc.Close()
-				continue
+				return err
 			}
-			io.Copy(out, rc)
+			_, err = io.Copy(out, rc)
 			out.Close()
 			rc.Close()
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -308,16 +286,12 @@ func (p *Provider) CheckUpdate(ctx context.Context, inst instance.Instance) (mod
 
 // helpers
 func urlEncode(s string) string {
-	// minimal
-	r := strings.NewReplacer(" ", "%20", "\"", "%22")
-	return r.Replace(s)
+	return url.QueryEscape(s)
 }
 
 func urlEncodeJSON(v interface{}) string {
 	b, _ := json.Marshal(v)
-	s := string(b)
-	r := strings.NewReplacer("[", "%5B", "]", "%5D", "\"", "%22", ",", "%2C", " ", "%20")
-	return r.Replace(s)
+	return url.QueryEscape(string(b))
 }
 
 func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
@@ -327,14 +301,17 @@ func downloadFile(ctx context.Context, url, dest string, ev *events.Bus) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download status %d", resp.StatusCode)
 	}
 	f, err := os.Create(dest)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, resp.Body)
-	return err
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		os.Remove(dest)
+		return err
+	}
+	return f.Close()
 }

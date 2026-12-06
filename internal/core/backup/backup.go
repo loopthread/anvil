@@ -13,6 +13,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/config"
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
+	"codeberg.org/loopthread/anvil/internal/core/safepath"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
 )
 
@@ -41,8 +42,7 @@ func (m *Manager) Dir(instID string) string {
 }
 
 func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
-	in, err := m.Inst.Get(instID)
-	if err != nil {
+	if _, err := m.Inst.Get(instID); err != nil {
 		return Backup{}, err
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
@@ -61,8 +61,13 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 	if err != nil {
 		return Backup{}, err
 	}
-	defer f.Close()
 	zw := zip.NewWriter(f)
+	fail := func(err error) (Backup, error) {
+		_ = zw.Close()
+		_ = f.Close()
+		_ = os.Remove(path)
+		return Backup{}, err
+	}
 	// walk server dir, include world dirs and small config files
 	err = filepath.Walk(serverDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -71,7 +76,10 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 		if info.IsDir() {
 			return nil
 		}
-		rel, _ := filepath.Rel(serverDir, p)
+		rel, err := filepath.Rel(serverDir, p)
+		if err != nil {
+			return err
+		}
 		rel = filepath.ToSlash(rel)
 		if base := filepath.Base(p); base == "session.lock" {
 			return nil
@@ -101,21 +109,26 @@ func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
 		if err != nil {
 			return nil
 		}
-		defer src.Close()
 		_, err = io.Copy(w, src)
+		src.Close()
 		return err
 	})
 	if err != nil {
-		zw.Close()
-		os.Remove(path)
-		return Backup{}, err
+		return fail(err)
 	}
 	if err := zw.Close(); err != nil {
-		os.Remove(path)
+		_ = f.Close()
+		_ = os.Remove(path)
 		return Backup{}, err
 	}
-	fi, _ := os.Stat(path)
-	_ = in
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return Backup{}, err
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return Backup{}, err
+	}
 	bk := Backup{
 		ID:         name,
 		InstanceID: instID,
@@ -163,8 +176,7 @@ func (m *Manager) List(instID string) ([]Backup, error) {
 }
 
 func (m *Manager) Restore(ctx context.Context, instID, backupPath string) error {
-	in, err := m.Inst.Get(instID)
-	if err != nil {
+	if _, err := m.Inst.Get(instID); err != nil {
 		return err
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
@@ -184,9 +196,14 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) error 
 	}
 	defer zr.Close()
 	for _, f := range zr.File {
-		target := filepath.Join(serverDir, filepath.FromSlash(f.Name))
+		target, err := safepath.Join(serverDir, f.Name)
+		if err != nil {
+			return err
+		}
 		if f.FileInfo().IsDir() {
-			os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -208,7 +225,6 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) error 
 			return err
 		}
 	}
-	_ = in
 	return nil
 }
 

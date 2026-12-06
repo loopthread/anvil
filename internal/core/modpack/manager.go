@@ -64,7 +64,7 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if err != nil {
 		return instance.Instance{}, err
 	}
-	versions, err := p.GetVersions(ctx, projectID, "", instance.LoaderVanilla)
+	versions, err := p.GetVersions(ctx, projectID, "", "")
 	if err != nil {
 		return instance.Instance{}, err
 	}
@@ -107,9 +107,15 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if err != nil {
 		return instance.Instance{}, err
 	}
+	installed := false
+	defer func() {
+		if !installed {
+			_ = m.InstanceMgr.Delete(in.ID, true)
+		}
+	}()
 	serverDir := filepath.Join(m.Paths.Instances, in.ID, "server")
 	// install server base
-	rt, err := m.InstanceMgr.Java.Ensure(ctx, instance.RequiredJava(v.MCVersion, loader))
+	rt, err := m.InstanceMgr.Java.Ensure(ctx, instance.ResolveRequiredJava(ctx, v.MCVersion))
 	if err != nil {
 		return instance.Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
@@ -129,6 +135,7 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	}
 	_ = instance.WriteServerProperties(serverDir, in)
 	_ = instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in)
+	installed = true
 	return in, nil
 }
 
@@ -142,13 +149,11 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 	}
 	// infer provider? We don't store provider. For M2, try modrinth then curseforge.
 	var p Provider
-	var prov ProviderKind
-	for k, candidate := range m.Providers {
+	for _, candidate := range m.Providers {
 		// check if version exists
 		vers, err := candidate.GetVersions(ctx, in.ModpackID, in.MCVersion, in.Loader)
 		if err == nil && len(vers) > 0 {
 			p = candidate
-			prov = k
 			break
 		}
 	}
@@ -176,8 +181,12 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	// clear mods
-	os.RemoveAll(filepath.Join(serverDir, "mods"))
-	os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755)
+	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
+		return Version{}, false, err
+	}
+	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
+		return Version{}, false, err
+	}
 	if err := p.Install(ctx, serverDir, v, func(s string) {
 		if m.Events != nil {
 			m.Events.Publish("modpack.progress."+instanceID, s)
@@ -186,10 +195,11 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 		return Version{}, false, err
 	}
 	// update instance record
-	_ = m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID)
+	if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID); err != nil {
+		return Version{}, false, err
+	}
 	in.ModpackVersion = v.ID
 	_ = instance.WriteServerProperties(serverDir, in)
-	_ = prov
 	return v, true, nil
 }
 
@@ -225,12 +235,22 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) error {
 			break
 		}
 	}
-	if v.ID == "" && len(versions) > 0 {
+	if v.ID == "" {
+		if len(versions) == 0 {
+			return fmt.Errorf("no versions available for modpack %s", in.ModpackID)
+		}
 		v = versions[0]
+		if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID); err != nil {
+			return err
+		}
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
-	os.RemoveAll(filepath.Join(serverDir, "mods"))
-	os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755)
+	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
+		return err
+	}
 	if err := p.Install(ctx, serverDir, v, func(s string) {
 		if m.Events != nil {
 			m.Events.Publish("modpack.progress."+instanceID, s)
@@ -242,6 +262,9 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) error {
 }
 
 func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string) (string, error) {
+	if format != "modrinth" && format != "curseforge" {
+		return "", fmt.Errorf("unsupported export format %q (use modrinth or curseforge)", format)
+	}
 	in, err := m.InstanceMgr.Get(instanceID)
 	if err != nil {
 		return "", err
@@ -255,9 +278,13 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
 	zw := zip.NewWriter(f)
-	defer zw.Close()
+	fail := func(err error) (string, error) {
+		_ = zw.Close()
+		_ = f.Close()
+		_ = os.Remove(outPath)
+		return "", err
+	}
 
 	// add overrides
 	overrideDirs := []string{"config", "defaultconfigs", "scripts", "kubejs", "mods"}
@@ -266,18 +293,33 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 		if _, err := os.Stat(src); err != nil {
 			continue
 		}
-		filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() {
+		err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if info.IsDir() {
 				return nil
 			}
-			rel, _ := filepath.Rel(serverDir, path)
+			rel, err := filepath.Rel(serverDir, path)
+			if err != nil {
+				return err
+			}
 			arcName := filepath.ToSlash(filepath.Join("overrides", rel))
-			w, _ := zw.Create(arcName)
-			file, _ := os.Open(path)
+			w, err := zw.Create(arcName)
+			if err != nil {
+				return err
+			}
+			file, err := os.Open(path)
+			if err != nil {
+				return err
+			}
 			defer file.Close()
-			io.Copy(w, file)
-			return nil
+			_, err = io.Copy(w, file)
+			return err
 		})
+		if err != nil {
+			return fail(err)
+		}
 	}
 
 	// write index/manifest
@@ -300,8 +342,13 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 			index["dependencies"].(map[string]string)["forge"] = in.LoaderVersion
 		}
 		b, _ := json.Marshal(index)
-		w, _ := zw.Create("modrinth.index.json")
-		w.Write(b)
+		w, err := zw.Create("modrinth.index.json")
+		if err != nil {
+			return fail(err)
+		}
+		if _, err := w.Write(b); err != nil {
+			return fail(err)
+		}
 	} else {
 		manifest := map[string]interface{}{
 			"minecraft": map[string]interface{}{
@@ -317,8 +364,22 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 			"overrides":       "overrides",
 		}
 		b, _ := json.Marshal(manifest)
-		w, _ := zw.Create("manifest.json")
-		w.Write(b)
+		w, err := zw.Create("manifest.json")
+		if err != nil {
+			return fail(err)
+		}
+		if _, err := w.Write(b); err != nil {
+			return fail(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(outPath)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(outPath)
+		return "", err
 	}
 	return outPath, nil
 }

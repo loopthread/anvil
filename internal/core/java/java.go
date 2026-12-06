@@ -18,6 +18,7 @@ import (
 
 	"codeberg.org/loopthread/anvil/internal/core/config"
 	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/safepath"
 )
 
 // Runtime represents an installed Java runtime.
@@ -40,7 +41,8 @@ func NewManager(paths config.Paths, ev *events.Bus) *Manager {
 	return &Manager{Paths: paths, Events: ev}
 }
 
-func (m *Manager) JavaBinary(rt Runtime) string {
+// BinaryPath returns the java executable inside a runtime.
+func BinaryPath(rt Runtime) string {
 	name := "java"
 	if runtime.GOOS == "windows" {
 		name = "java.exe"
@@ -48,20 +50,34 @@ func (m *Manager) JavaBinary(rt Runtime) string {
 	return filepath.Join(rt.Path, "bin", name)
 }
 
+func (m *Manager) JavaBinary(rt Runtime) string { return BinaryPath(rt) }
+
 // Ensure makes sure a Temurin runtime of the given major version is installed,
 // downloading it if necessary. Returns the runtime.
 func (m *Manager) Ensure(ctx context.Context, major int) (Runtime, error) {
-	// Check existing.
-	if rts, _ := m.List(); len(rts) > 0 {
-		for _, r := range rts {
-			if r.Major == major && r.Vendor == "temurin" {
-				if _, err := os.Stat(m.JavaBinary(r)); err == nil {
-					return r, nil
-				}
+	rts, _ := m.List()
+	for _, r := range rts {
+		if r.Major == major && r.Vendor == "temurin" {
+			if _, err := os.Stat(BinaryPath(r)); err == nil {
+				return r, nil
 			}
 		}
 	}
 	return m.download(ctx, major)
+}
+
+// Remove deletes an installed runtime by ID.
+func (m *Manager) Remove(id string) error {
+	rts, err := m.List()
+	if err != nil {
+		return err
+	}
+	for _, r := range rts {
+		if r.ID == id {
+			return os.RemoveAll(filepath.Join(m.Paths.Java, "temurin", r.ID))
+		}
+	}
+	return fmt.Errorf("runtime %s not found", id)
 }
 
 func (m *Manager) List() ([]Runtime, error) {
@@ -186,10 +202,16 @@ func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
 	}
 	// Verify checksum.
 	if pkg.Checksum != "" {
-		f, _ := os.Open(cacheFile)
+		f, err := os.Open(cacheFile)
+		if err != nil {
+			return Runtime{}, err
+		}
 		h := sha256.New()
-		io.Copy(h, f)
+		_, err = io.Copy(h, f)
 		f.Close()
+		if err != nil {
+			return Runtime{}, err
+		}
 		if hex.EncodeToString(h.Sum(nil)) != pkg.Checksum {
 			os.Remove(cacheFile)
 			return Runtime{}, fmt.Errorf("checksum mismatch for java download")
@@ -198,13 +220,17 @@ func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
 
 	id := fmt.Sprintf("temurin-%d-%s", major, a.ReleaseName)
 	target := filepath.Join(m.Paths.Java, "temurin", id)
-	os.MkdirAll(target, 0o755)
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return Runtime{}, err
+	}
 	if err := extractArchive(cacheFile, target); err != nil {
+		_ = os.RemoveAll(target)
 		return Runtime{}, err
 	}
 	root, _ := findJavaRoot(target)
 	if root == "" {
-		root = target
+		_ = os.RemoveAll(target)
+		return Runtime{}, fmt.Errorf("downloaded java archive has no java binary")
 	}
 	rt := Runtime{
 		ID:      id,
@@ -270,12 +296,19 @@ func extractZip(src, dest string) error {
 	}
 	defer r.Close()
 	for _, f := range r.File {
-		target := filepath.Join(dest, f.Name)
+		target, err := safepath.Join(dest, f.Name)
+		if err != nil {
+			return err
+		}
 		if f.FileInfo().IsDir() {
-			os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
 			continue
 		}
-		os.MkdirAll(filepath.Dir(target), 0o755)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return err
@@ -285,9 +318,12 @@ func extractZip(src, dest string) error {
 			rc.Close()
 			return err
 		}
-		io.Copy(out, rc)
+		_, err = io.Copy(out, rc)
 		out.Close()
 		rc.Close()
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -312,18 +348,28 @@ func extractTarGz(src, dest string) error {
 		if err != nil {
 			return err
 		}
-		target := filepath.Join(dest, hdr.Name)
+		target, err := safepath.Join(dest, hdr.Name)
+		if err != nil {
+			return err
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
 		case tar.TypeReg:
-			os.MkdirAll(filepath.Dir(target), 0o755)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
 			out, err := os.Create(target)
 			if err != nil {
 				return err
 			}
-			io.Copy(out, tr)
+			_, err = io.Copy(out, tr)
 			out.Close()
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil

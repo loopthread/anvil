@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,8 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
-	"time"
 
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/java"
@@ -30,23 +31,12 @@ func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion,
 }
 
 func installVanilla(ctx context.Context, serverDir, mcVersion string, ev *events.Bus) error {
-	// version manifest
-	resp, err := http.Get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+	versions, err := fetchVersionManifest(ctx)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	var manifest struct {
-		Versions []struct {
-			ID  string `json:"id"`
-			URL string `json:"url"`
-		} `json:"versions"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
-		return err
-	}
 	var versionURL string
-	for _, v := range manifest.Versions {
+	for _, v := range versions {
 		if v.ID == mcVersion {
 			versionURL = v.URL
 			break
@@ -89,7 +79,7 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 		return err
 	}
 	// run installer
-	javaBin := javaBinaryPath(rt)
+	javaBin := java.BinaryPath(rt)
 	cmd := exec.Command(javaBin, "-jar", installerPath, "server", "-mcversion", mcVersion, "-loader", loaderVersion, "-downloadMinecraft")
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
@@ -106,7 +96,7 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 	if err := downloadToFile(ctx, installerURL, installerPath, ev, "server.download"); err != nil {
 		return err
 	}
-	javaBin := javaBinaryPath(rt)
+	javaBin := java.BinaryPath(rt)
 	cmd := exec.Command(javaBin, "-jar", installerPath, "--installServer")
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
@@ -123,6 +113,9 @@ func LatestFabricLoader(mcVersion string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("fabric meta status %d", resp.StatusCode)
+	}
 	var loaders []struct {
 		Loader struct {
 			Version string `json:"version"`
@@ -149,6 +142,9 @@ func latestFabricInstaller() (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("fabric meta status %d", resp.StatusCode)
+	}
 	var installers []struct {
 		Version string `json:"version"`
 		Stable  bool   `json:"stable"`
@@ -173,6 +169,9 @@ func latestForgeVersion(mcVersion string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("forge promotions status %d", resp.StatusCode)
+	}
 	var promo struct {
 		Promos map[string]string `json:"promos"`
 	}
@@ -195,14 +194,13 @@ func downloadToFile(ctx context.Context, url, dest string, ev *events.Bus, topic
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download status %d", resp.StatusCode)
 	}
 	f, err := os.Create(dest)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	total := resp.ContentLength
 	var downloaded int64
 	buf := make([]byte, 32*1024)
@@ -210,6 +208,8 @@ func downloadToFile(ctx context.Context, url, dest string, ev *events.Bus, topic
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			if _, werr := f.Write(buf[:n]); werr != nil {
+				f.Close()
+				os.Remove(dest)
 				return werr
 			}
 			downloaded += int64(n)
@@ -221,18 +221,16 @@ func downloadToFile(ctx context.Context, url, dest string, ev *events.Bus, topic
 			break
 		}
 		if rerr != nil {
+			f.Close()
+			os.Remove(dest)
 			return rerr
 		}
 	}
-	return nil
-}
-
-func javaBinaryPath(rt java.Runtime) string {
-	name := "java"
-	if os.PathSeparator == '\\' {
-		name = "java.exe"
+	if err := f.Close(); err != nil {
+		os.Remove(dest)
+		return err
 	}
-	return filepath.Join(rt.Path, "bin", name)
+	return nil
 }
 
 func runtimeScript(serverDir string) string {
@@ -249,27 +247,53 @@ func runtimeScript(serverDir string) string {
 	}
 	return ""
 }
-
 func WriteServerProperties(serverDir string, in Instance) error {
-	content := fmt.Sprintf(`server-port=%d
-rcon.port=%d
-rcon.password=%s
-enable-rcon=true
-motd=%s
-`, in.Port, in.RCONPort, in.RCONPassword, in.Name)
-	if err := os.WriteFile(filepath.Join(serverDir, "server.properties"), []byte(content), 0o644); err != nil {
+	path := filepath.Join(serverDir, "server.properties")
+	// Preserve settings written by the server or a modpack; only manage the
+	// keys Anvil needs.
+	managed := [][2]string{
+		{"server-port", strconv.Itoa(in.Port)},
+		{"rcon.port", strconv.Itoa(in.RCONPort)},
+		{"rcon.password", in.RCONPassword},
+		{"enable-rcon", "true"},
+		{"motd", strings.ReplaceAll(in.Name, "\n", " ")},
+	}
+	seen := map[string]bool{}
+	var lines []string
+	if data, err := os.ReadFile(path); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			key := strings.TrimSpace(strings.SplitN(line, "=", 2)[0])
+			replaced := false
+			for _, kv := range managed {
+				if key == kv[0] {
+					lines = append(lines, kv[0]+"="+kv[1])
+					seen[kv[0]] = true
+					replaced = true
+					break
+				}
+			}
+			if !replaced {
+				lines = append(lines, line)
+			}
+		}
+	}
+	for _, kv := range managed {
+		if !seen[kv[0]] {
+			lines = append(lines, kv[0]+"="+kv[1])
+		}
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644)
 }
 
 func WriteInstanceToml(path string, in Instance) error {
-	// use simple TOML via pelletier? We'll write manually minimal.
-	content := fmt.Sprintf(`id = "%s"
-name = "%s"
-mc_version = "%s"
-loader = "%s"
-loader_version = "%s"
+	content := fmt.Sprintf(`id = %q
+name = %q
+mc_version = %q
+loader = %q
+loader_version = %q
 port = %d
 `, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port)
 	return os.WriteFile(path, []byte(content), 0o644)
@@ -293,34 +317,14 @@ func slug(s string) string {
 	return out
 }
 
-func randomString(n int) string {
-	// simple
+func randomString(n int) (string, error) {
 	const letters = "abcdefghijklmnopqrstuvwxyz0123456789"
 	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
 	for i := range b {
-		b[i] = letters[time.Now().UnixNano()%int64(len(letters))]
-		time.Sleep(time.Nanosecond)
+		b[i] = letters[int(b[i])%len(letters)]
 	}
-	return string(b)
-}
-
-func itoa(n int) string {
-	return fmt.Sprintf("%d", n)
-}
-
-func split(s, sep string) []string {
-	return strings.Split(s, sep)
-}
-
-func stringsTrimSpace(s string) string { return strings.TrimSpace(s) }
-
-func atoi(s string) int {
-	n := 0
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			break
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
+	return string(b), nil
 }
