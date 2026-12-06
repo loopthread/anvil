@@ -1,0 +1,4 @@
+# Wails-generated bindings are rewritten with LF line endings on every
+# `wails3 generate bindings` run. core.autocrlf would check them out as CRLF,
+# so they showed as permanently modified even when the content was identical.
+frontend/bindings/** text eol=lf linguist-generated=true
