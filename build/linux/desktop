@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A anvil application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/anvil.exe %u
+Terminal=false
+Type=Application
+Icon=anvil.exe
+Categories=Utility;
+StartupWMClass=anvil.exe
+
+ 
