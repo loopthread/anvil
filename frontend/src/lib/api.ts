@@ -18,6 +18,10 @@ export type {
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type { Backup } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/backup/models";
 export type {
+  Content as ServerFileContent,
+  Entry as ServerFileEntry,
+} from "../../bindings/codeberg.org/loopthread/anvil/internal/core/serverfiles/models";
+export type {
   Project as ModpackProject,
   Version as ModpackVersion,
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";

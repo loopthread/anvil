@@ -2,6 +2,7 @@ package services
 
 import (
 	"codeberg.org/loopthread/anvil/internal/core/instance"
+	"codeberg.org/loopthread/anvil/internal/core/serverfiles"
 	"codeberg.org/loopthread/anvil/internal/state"
 )
 
@@ -21,4 +22,19 @@ func (s *ConfigService) SaveServerProperties(id string, doc instance.PropertiesD
 // PropertySchema describes the known server.properties keys for the editor.
 func (s *ConfigService) PropertySchema() []instance.PropertySpec {
 	return instance.PropertySchema()
+}
+
+// ListFiles lists a directory inside the instance's server directory.
+func (s *ConfigService) ListFiles(id, rel string) ([]serverfiles.Entry, error) {
+	return state.Inst.ListServerFiles(id, rel)
+}
+
+// ReadFile reads a text file from the instance's server directory.
+func (s *ConfigService) ReadFile(id, rel string) (serverfiles.Content, error) {
+	return state.Inst.ReadServerFile(id, rel)
+}
+
+// WriteFile replaces a text file in the instance's server directory.
+func (s *ConfigService) WriteFile(id, rel, text string) error {
+	return state.Inst.WriteServerFile(id, rel, text)
 }

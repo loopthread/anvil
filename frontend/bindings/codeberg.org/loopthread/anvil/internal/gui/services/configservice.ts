@@ -13,12 +13,29 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as instance$0 from "../../core/instance/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as serverfiles$0 from "../../core/serverfiles/models.js";
+
+/**
+ * ListFiles lists a directory inside the instance's server directory.
+ */
+export function ListFiles(id: string, rel: string): $CancellablePromise<serverfiles$0.Entry[] | null> {
+    return $Call.ByID(3149598751, id, rel);
+}
 
 /**
  * PropertySchema describes the known server.properties keys for the editor.
  */
 export function PropertySchema(): $CancellablePromise<instance$0.PropertySpec[] | null> {
     return $Call.ByID(2783919778);
+}
+
+/**
+ * ReadFile reads a text file from the instance's server directory.
+ */
+export function ReadFile(id: string, rel: string): $CancellablePromise<serverfiles$0.Content> {
+    return $Call.ByID(3762819290, id, rel);
 }
 
 /**
@@ -33,4 +50,11 @@ export function SaveServerProperties(id: string, doc: instance$0.PropertiesDoc):
  */
 export function ServerProperties(id: string): $CancellablePromise<instance$0.PropertiesDoc> {
     return $Call.ByID(2757392634, id);
+}
+
+/**
+ * WriteFile replaces a text file in the instance's server directory.
+ */
+export function WriteFile(id: string, rel: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(1672918809, id, rel, text);
 }

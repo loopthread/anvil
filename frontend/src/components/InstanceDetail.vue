@@ -20,11 +20,12 @@ import PlayersPanel from "./PlayersPanel.vue";
 import RconPanel from "./RconPanel.vue";
 import BackupsPanel from "./BackupsPanel.vue";
 import PropertiesPanel from "./PropertiesPanel.vue";
+import FilesPanel from "./FilesPanel.vue";
 
 const props = defineProps<{ instance: Instance }>();
 const store = useInstanceStore();
 
-type Tab = "console" | "players" | "rcon" | "backups" | "properties";
+type Tab = "console" | "players" | "rcon" | "backups" | "properties" | "files";
 const tab = ref<Tab>("console");
 const busy = ref("");
 
@@ -38,6 +39,7 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "rcon", label: "RCON", icon: "key" },
   { id: "backups", label: "Backups", icon: "archive" },
   { id: "properties", label: "Properties", icon: "settings" },
+  { id: "files", label: "Files", icon: "folder" },
 ];
 
 async function act(kind: "start" | "stop" | "restart") {
@@ -160,7 +162,8 @@ watch(
       <PlayersPanel v-else-if="tab === 'players'" :instance-id="instance.ID" />
       <RconPanel v-else-if="tab === 'rcon'" :instance-id="instance.ID" />
       <BackupsPanel v-else-if="tab === 'backups'" :instance-id="instance.ID" />
-      <PropertiesPanel v-else :instance-id="instance.ID" />
+      <PropertiesPanel v-else-if="tab === 'properties'" :instance-id="instance.ID" />
+      <FilesPanel v-else :instance-id="instance.ID" />
     </div>
   </div>
 </template>
