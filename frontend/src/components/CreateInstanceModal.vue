@@ -6,6 +6,7 @@ import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
+import TaskProgress from "./TaskProgress.vue";
 
 const emit = defineEmits<{ created: [instance: Instance]; close: [] }>();
 
@@ -133,6 +134,8 @@ async function submit() {
         Anvil installs the server jar and a matching Java runtime if needed. The first
         start can take a minute.
       </p>
+
+      <TaskProgress kinds="instance-create" />
 
       <div v-if="error" class="error-box">{{ error }}</div>
 

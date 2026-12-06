@@ -4,8 +4,9 @@ import * as ModpackService from "../../bindings/codeberg.org/loopthread/anvil/in
 import * as BackupService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/backupservice";
 import * as JavaService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/javaservice";
 import * as ConfigService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/configservice";
+import * as ProgressService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/progressservice";
 
-export { InstanceService, ModpackService, BackupService, JavaService, ConfigService };
+export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService };
 
 export { LoaderKind } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type {

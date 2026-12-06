@@ -21,6 +21,7 @@ import RconPanel from "./RconPanel.vue";
 import BackupsPanel from "./BackupsPanel.vue";
 import PropertiesPanel from "./PropertiesPanel.vue";
 import FilesPanel from "./FilesPanel.vue";
+import TaskProgress from "./TaskProgress.vue";
 
 const props = defineProps<{ instance: Instance }>();
 const store = useInstanceStore();
@@ -145,6 +146,12 @@ watch(
         </button>
       </div>
     </header>
+
+    <TaskProgress
+      :kinds="['server-stop', 'instance-delete']"
+      :instance-id="instance.ID"
+      compact
+    />
 
     <nav class="tabs">
       <button

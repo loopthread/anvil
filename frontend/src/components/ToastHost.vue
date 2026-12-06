@@ -28,11 +28,12 @@ const state = useToasts();
 <style scoped>
 .toast-host {
   position: fixed;
+  top: 4.2rem;
   right: 1rem;
-  bottom: 1rem;
   z-index: 1000;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 0.5rem;
   pointer-events: none;
 }
@@ -81,7 +82,7 @@ const state = useToasts();
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(-8px);
 }
 .toast-move {
   transition: transform 0.2s ease;

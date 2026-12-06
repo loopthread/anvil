@@ -13,6 +13,7 @@ import { toast } from "../lib/toast";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
 import Modal from "../components/Modal.vue";
+import TaskProgress from "../components/TaskProgress.vue";
 
 const store = useInstanceStore();
 
@@ -274,6 +275,7 @@ async function doExport() {
             <Icon v-else name="download" :size="13" />
             {{ installing ? "Installing… this can take a while" : "Install as new instance" }}
           </button>
+          <TaskProgress kinds="modpack-install" />
         </template>
         <div v-else class="empty-state detail-empty">
           <Icon name="package" :size="22" />
@@ -313,6 +315,12 @@ async function doExport() {
               <Icon name="upload" :size="11" /> Export
             </button>
           </div>
+          <TaskProgress
+            class="mi-progress"
+            :kinds="['modpack-update', 'modpack-sync']"
+            :instance-id="i.ID"
+            compact
+          />
         </li>
       </ul>
       <div v-else class="muted small">No modpack instances installed yet.</div>
@@ -336,6 +344,7 @@ async function doExport() {
           <input v-model="exportState.out" placeholder="Leave empty for the default location" />
         </label>
         <div v-if="exportState.result" class="result-box mono tiny">{{ exportState.result }}</div>
+        <TaskProgress kinds="modpack-export" :instance-id="exportState.instanceId" />
         <div class="row export-actions">
           <button class="btn ghost" @click="exportState.open = false">Close</button>
           <button class="btn primary" :disabled="exportState.busy" @click="doExport">
@@ -484,6 +493,9 @@ async function doExport() {
   flex-direction: column;
   gap: 0.1rem;
   min-width: 0;
+}
+.mi-progress {
+  flex-basis: 100%;
 }
 .export-form {
   display: flex;

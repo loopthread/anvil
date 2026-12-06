@@ -5,12 +5,14 @@ import type { JavaRuntime } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import Icon from "../components/Icon.vue";
+import TaskProgress from "../components/TaskProgress.vue";
 
 const runtimes = ref<JavaRuntime[]>([]);
 const loading = ref(true);
 const major = ref(21);
 const installing = ref(false);
 const removing = ref("");
+const updating = ref("");
 const error = ref("");
 
 const majors = [8, 11, 17, 21, 25];
@@ -63,6 +65,19 @@ async function remove(rt: JavaRuntime) {
   }
 }
 
+async function update(rt: JavaRuntime) {
+  updating.value = rt.ID;
+  try {
+    const updated = await JavaService.Update(rt.Major);
+    toast(`Java ${updated.Major} updated to ${updated.Version}`, "success");
+    await load();
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    updating.value = "";
+  }
+}
+
 onMounted(load);
 </script>
 
@@ -92,6 +107,7 @@ onMounted(load);
           {{ installing ? `Downloading Java ${major}…` : "Install runtime" }}
         </button>
       </div>
+      <TaskProgress kinds="java-install" />
       <p v-if="installing" class="hint small">
         Downloading from Adoptium. This can take a few minutes on slow connections.
       </p>
@@ -105,6 +121,8 @@ onMounted(load);
       </button>
     </div>
 
+    <TaskProgress kinds="java-remove" />
+
     <div v-if="loading && !runtimes.length" class="muted small">Scanning runtimes…</div>
 
     <div v-else-if="runtimes.length" class="runtime-list">
@@ -117,11 +135,23 @@ onMounted(load);
             <span class="tiny muted">{{ rt.Arch }} · {{ rt.ID }}</span>
           </div>
         </div>
-        <button class="btn xs danger" :disabled="removing === rt.ID" @click="remove(rt)">
-          <span v-if="removing === rt.ID" class="spinner" />
-          <Icon v-else name="trash" :size="11" />
-          Remove
-        </button>
+        <div class="row wrap">
+          <button
+            class="btn xs"
+            :disabled="!!removing || !!updating"
+            title="Reinstall this runtime from the latest Temurin release"
+            @click="update(rt)"
+          >
+            <span v-if="updating === rt.ID" class="spinner" />
+            <Icon v-else name="refresh" :size="11" />
+            Update
+          </button>
+          <button class="btn xs danger" :disabled="!!removing || !!updating" @click="remove(rt)">
+            <span v-if="removing === rt.ID" class="spinner" />
+            <Icon v-else name="trash" :size="11" />
+            Remove
+          </button>
+        </div>
       </div>
     </div>
 

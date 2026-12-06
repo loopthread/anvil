@@ -52,6 +52,17 @@ export function formatDuration(startedAt?: string | number | Date | null): strin
   return `${sec}s`;
 }
 
+/** Format a remaining-time estimate, e.g. "ETA 1m 20s". */
+export function formatEta(seconds?: number | null): string {
+  if (!seconds || seconds <= 0 || !isFinite(seconds)) return "";
+  const s = Math.round(seconds);
+  if (s < 60) return `ETA ${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `ETA ${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  return `ETA ${h}h ${m % 60}m`;
+}
+
 /** Classify a Minecraft log line for colouring. */
 export function logLevel(line: string): "error" | "warn" | "info" | "debug" {
   const l = line.toUpperCase();

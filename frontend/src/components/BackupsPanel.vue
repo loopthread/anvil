@@ -8,6 +8,7 @@ import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
+import TaskProgress from "./TaskProgress.vue";
 
 const props = defineProps<{ instanceId: string }>();
 const store = useInstanceStore();
@@ -156,6 +157,11 @@ onMounted(load);
         </label>
         <button class="btn xs" :disabled="busy === 'interval'" @click="saveInterval">Save</button>
       </div>
+
+      <TaskProgress
+        :kinds="['backup-create', 'backup-restore']"
+        :instance-id="instanceId"
+      />
 
       <div v-if="loading && !backups.length" class="muted small">Loading backups…</div>
       <ul v-else-if="backups.length" class="backup-list">

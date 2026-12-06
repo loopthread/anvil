@@ -14,6 +14,8 @@ import JavaView from "./views/JavaView.vue";
 import Icon from "./components/Icon.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
+import ActivityDock from "./components/ActivityDock.vue";
+import { initProgressEvents } from "./lib/progress";
 
 type Tab = "dashboard" | "instances" | "modpacks" | "java";
 
@@ -44,6 +46,7 @@ function openInstance(id: string) {
 let onFocus: (() => void) | null = null;
 
 onMounted(async () => {
+  initProgressEvents();
   await refreshInstances();
   startPolling();
   onFocus = () => refreshInstances(false);
@@ -137,6 +140,7 @@ onUnmounted(() => {
       </div>
     </main>
 
+    <ActivityDock />
     <ToastHost />
     <ConfirmHost />
   </div>
