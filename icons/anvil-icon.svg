@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1a2130"/>
+      <stop offset="1" stop-color="#0a0c11"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="256" cy="268" r="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f4b455" stop-opacity="0.18"/>
+      <stop offset="0.55" stop-color="#f4b455" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#f4b455" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="filter-1" filterUnits="userSpaceOnUse" x="70.81" y="129.75" width="329.44" height="258.5" data-vc-blend="screen" color-interpolation-filters="sRGB"><feComponentTransfer in="SourceAlpha"><feFuncA type="linear" slope="255"/></feComponentTransfer><feMorphology operator="dilate" radius="0.25"/><feGaussianBlur stdDeviation="6" result="glow"/><feFlood flood-color="#f4b455" flood-opacity="0.55"/><feComposite in2="glow" operator="in" result="paint"/><feMerge><feMergeNode in="paint"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="linear-gradient-2" x1="256" y1="150" x2="256" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f7ca76"/>
+      <stop offset="0.42" stop-color="#edab45"/>
+      <stop offset="0.78" stop-color="#d98d2e"/>
+      <stop offset="1" stop-color="#c07420"/>
+    </linearGradient>
+  </defs>
+  <title>Anvil Icon</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="Background" d="M112 0 L400 0 C461.86 0 512 50.14 512 112 L512 400 C512 461.86 461.86 512 400 512 L112 512 C50.14 512 0 461.86 0 400 L0 112 C0 50.14 50.14 0 112 0 Z" fill="url(#linear-gradient-1)"/>
+    <ellipse id="Halo" cx="256" cy="268" rx="215" ry="195" fill="url(#radial-gradient-1)"/>
+    <g filter="url(#filter-1)">
+      <path id="Anvil" d="M93.21 174.85 C94.32 173.28 96.54 171.73 99.64 170.35 C124.96 159.1 155.48 150 186 150 L358 150 C372 150 380 158 380 172 L380 190 C380 204 372 210 358 210 L330 210 C318.91 210 311.24 220.25 310.14 236 C309.91 239.3 309.61 241.94 309.25 243.93 C306.12 261.29 305.19 278.65 305.83 296 C305.94 298.98 306.49 301.6 307.47 303.72 C313.91 317.72 328.05 325.02 340.33 330.41 C343.72 331.9 346.11 333.09 347.48 333.97 C354.94 338.77 358 345 358 352 L358 354 C358 362 350 368 340 368 L172 368 C162 368 154 362 154 354 L154 352 C154 345 157.06 338.77 164.52 333.97 C165.89 333.09 168.28 331.9 171.67 330.41 C183.95 325.02 198.09 317.72 204.53 303.72 C205.51 301.6 206.06 298.98 206.17 296 C206.81 278.65 205.88 261.29 202.75 243.93 C202.4 242 202.1 239.36 201.86 236 C200.8 221.43 193.68 211.57 177.99 210.17 C175.34 209.93 172.67 209.92 170.01 209.68 C145.41 207.54 126.78 202.21 103.82 195.17 C100.31 194.1 97.83 193.05 96.51 192.07 C90.76 187.8 89.4 180.25 93.21 174.85 Z" fill="url(#linear-gradient-2)"/>
+    </g>
+    <path id="Rim_Light" data-name="Rim Light" d="M112 3 L400 3 C460.2 3 509 51.8 509 112 L509 400 C509 460.2 460.2 509 400 509 L112 509 C51.8 509 3 460.2 3 400 L3 112 C3 51.8 51.8 3 112 3 Z" fill="none" stroke="#ffffff" stroke-width="2" stroke-miterlimit="10" opacity="0.1"/>
+  </g>
+</svg>
