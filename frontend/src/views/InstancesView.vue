@@ -135,13 +135,15 @@ watch(
 .layout {
   display: grid;
   grid-template-columns: 262px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.9rem;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
   min-height: 0;
 }
 .list-pane {
   overflow: auto;
-  max-height: calc(100vh - 190px);
+  min-height: 0;
   padding: 0.35rem;
 }
 .pane-empty {
@@ -187,13 +189,22 @@ watch(
 }
 .detail-pane {
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .detail-empty {
   min-height: 240px;
 }
 @media (max-width: 900px) {
+  .instances {
+    height: auto;
+  }
   .layout {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    align-items: start;
+    flex: none;
   }
   .list-pane {
     max-height: 220px;

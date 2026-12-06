@@ -268,6 +268,11 @@ onMounted(load);
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.3rem 0;
+  background: var(--bg);
 }
 .search {
   display: flex;

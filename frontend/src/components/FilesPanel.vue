@@ -216,6 +216,11 @@ onMounted(() => list(""));
   gap: 0.5rem;
   justify-content: space-between;
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.3rem 0;
+  background: var(--bg);
 }
 .crumbs {
   display: flex;

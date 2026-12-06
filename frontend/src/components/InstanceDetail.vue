@@ -94,17 +94,36 @@ watch(
 <template>
   <div class="detail">
     <header class="detail-head">
-      <div class="title-row">
-        <h2>{{ instance.Name }}</h2>
-        <StatusBadge :running="running" />
-        <span class="mono tiny muted id">{{ instance.ID }}</span>
+      <div class="head-main">
+        <div class="title-row">
+          <h2>{{ instance.Name }}</h2>
+          <StatusBadge :running="running" />
+          <span class="mono tiny muted id">{{ instance.ID }}</span>
+        </div>
+        <div class="chips">
+          <span class="chip"><Icon name="package" :size="11" /> {{ instance.MCVersion }}</span>
+          <span class="chip">
+            {{ instance.Loader }}
+            <template v-if="instance.LoaderVersion"> {{ instance.LoaderVersion }}</template>
+          </span>
+          <span class="chip">Port {{ instance.Port }}</span>
+          <span class="chip">RCON {{ instance.RCONPort }}</span>
+          <span class="chip">{{ instance.MemoryMB }} MB</span>
+          <span class="chip mono tiny">{{ instance.JavaID || "auto Java" }}</span>
+          <span v-if="instance.ModpackID" class="chip">
+            Modpack {{ instance.ModpackID }}
+            <template v-if="instance.ModpackVersion"> @ {{ instance.ModpackVersion }}</template>
+          </span>
+        </div>
+        <div v-if="running" class="live-row">
+          <span class="live"><span class="dot" /> PID {{ status.pid ?? stats.pid ?? "—" }}</span>
+          <span>CPU {{ (stats.cpu_percent ?? 0).toFixed(1) }}%</span>
+          <span>RAM {{ Math.round((stats.rss_bytes ?? 0) / 1024 / 1024) }} MB</span>
+          <span v-if="status.started_at">Uptime {{ formatDuration(status.started_at) }}</span>
+        </div>
       </div>
-      <div class="row wrap actions">
-        <button
-          class="btn primary sm"
-          :disabled="running || !!busy"
-          @click="act('start')"
-        >
+      <div class="actions">
+        <button class="btn primary sm" :disabled="running || !!busy" @click="act('start')">
           <span v-if="busy === 'start'" class="spinner" />
           <Icon v-else name="play" :size="12" />
           Start
@@ -119,31 +138,13 @@ watch(
           <Icon v-else name="restart" :size="12" />
           Restart
         </button>
+        <span class="action-sep" />
         <button class="btn danger sm" :disabled="!!busy" @click="remove">
           <Icon name="trash" :size="12" />
           Delete
         </button>
       </div>
     </header>
-
-    <div class="chips">
-      <span class="chip"><Icon name="package" :size="11" /> {{ instance.MCVersion }}</span>
-      <span class="chip">{{ instance.Loader }}<template v-if="instance.LoaderVersion"> {{ instance.LoaderVersion }}</template></span>
-      <span class="chip">Port {{ instance.Port }}</span>
-      <span class="chip">RCON {{ instance.RCONPort }}</span>
-      <span class="chip">{{ instance.MemoryMB }} MB</span>
-      <span class="chip mono tiny">{{ instance.JavaID || "auto Java" }}</span>
-      <span v-if="instance.ModpackID" class="chip">
-        Modpack {{ instance.ModpackID }}<template v-if="instance.ModpackVersion"> @ {{ instance.ModpackVersion }}</template>
-      </span>
-    </div>
-
-    <div v-if="running" class="live-row">
-      <span class="live"><span class="dot" /> PID {{ status.pid ?? stats.pid ?? "—" }}</span>
-      <span>CPU {{ (stats.cpu_percent ?? 0).toFixed(1) }}%</span>
-      <span>RAM {{ Math.round((stats.rss_bytes ?? 0) / 1024 / 1024) }} MB</span>
-      <span v-if="status.started_at">Uptime {{ formatDuration(status.started_at) }}</span>
-    </div>
 
     <nav class="tabs">
       <button
@@ -174,6 +175,8 @@ watch(
   flex-direction: column;
   gap: 0.7rem;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
 }
 .detail-head {
   display: flex;
@@ -181,6 +184,13 @@ watch(
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+.head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1;
 }
 .title-row {
   display: flex;
@@ -198,7 +208,16 @@ watch(
   color: var(--muted);
 }
 .actions {
+  display: flex;
+  align-items: center;
   gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.action-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 0.15rem;
+  background: var(--border);
 }
 .chips {
   display: flex;
@@ -241,6 +260,8 @@ watch(
   gap: 0.25rem;
   padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex: 0 0 auto;
 }
 .tabs button {
   display: inline-flex;
@@ -252,6 +273,7 @@ watch(
   border-radius: 7px;
   color: var(--muted);
   font-size: 0.82rem;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -264,6 +286,18 @@ watch(
   color: var(--primary);
 }
 .tab-body {
+  flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 0.15rem;
+}
+@media (max-width: 900px) {
+  .detail {
+    height: auto;
+  }
+  .tab-body {
+    overflow: visible;
+  }
 }
 </style>
