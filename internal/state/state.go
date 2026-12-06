@@ -12,6 +12,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/java"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
 	"codeberg.org/loopthread/anvil/internal/core/procreg"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/providers/curseforge"
 	"codeberg.org/loopthread/anvil/internal/core/providers/modrinth"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
@@ -19,15 +20,16 @@ import (
 )
 
 var (
-	DataDir string
-	Paths   config.Paths
-	DB      *sql.DB
-	Events  *events.Bus
-	Java    *java.Manager
-	Proc    *serverproc.Manager
-	Inst    *instance.Manager
-	Modpack *modpack.Manager
-	Backup  *backup.Manager
+	DataDir  string
+	Paths    config.Paths
+	DB       *sql.DB
+	Events   *events.Bus
+	Progress *progress.Manager
+	Java     *java.Manager
+	Proc     *serverproc.Manager
+	Inst     *instance.Manager
+	Modpack  *modpack.Manager
+	Backup   *backup.Manager
 )
 
 func Init(dataDir string) error {
@@ -47,7 +49,9 @@ func Init(dataDir string) error {
 	DB = db
 	ev := events.New()
 	Events = ev
-	jm := java.NewManager(paths, ev)
+	prog := progress.NewManager(ev)
+	Progress = prog
+	jm := java.NewManager(paths, prog)
 	Java = jm
 	pm := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
 	Proc = pm

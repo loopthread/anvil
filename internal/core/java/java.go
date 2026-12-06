@@ -1,9 +1,6 @@
 package java
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,117 +11,230 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
+	"sync"
+	"time"
 
+	"codeberg.org/loopthread/anvil/internal/core/archive"
 	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/events"
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"codeberg.org/loopthread/anvil/internal/core/download"
+	"codeberg.org/loopthread/anvil/internal/core/progress"
 )
 
-// Runtime represents an installed Java runtime.
+// Runtime represents an installed Java runtime. There is one runtime per Java
+// major version, stored in a stable slot under <data>/java/runtimes/<ID>, so
+// patch updates never invalidate instance references.
 type Runtime struct {
-	ID      string
+	ID      string // stable slot id, e.g. "temurin-21"
 	Vendor  string
-	Version string
+	Version string // full release name, e.g. "21.0.13.1+2"
 	Major   int
 	Arch    string
 	Path    string
 }
 
-// Manager downloads and manages Temurin runtimes.
-type Manager struct {
-	Paths  config.Paths
-	Events *events.Bus
+// metadata is persisted as runtime.json inside each runtime slot.
+type metadata struct {
+	ID          string    `json:"id"`
+	Vendor      string    `json:"vendor"`
+	Major       int       `json:"major"`
+	Version     string    `json:"version"`
+	Arch        string    `json:"arch"`
+	OS          string    `json:"os"`
+	Source      string    `json:"source,omitempty"`
+	SHA256      string    `json:"sha256,omitempty"`
+	InstalledAt time.Time `json:"installedAt"`
 }
 
-func NewManager(paths config.Paths, ev *events.Bus) *Manager {
-	return &Manager{Paths: paths, Events: ev}
+func (md metadata) runtime(dir string) Runtime {
+	return Runtime{
+		ID:      md.ID,
+		Vendor:  md.Vendor,
+		Version: md.Version,
+		Major:   md.Major,
+		Arch:    md.Arch,
+		Path:    dir,
+	}
+}
+
+// Manager downloads and manages Temurin JREs.
+type Manager struct {
+	Paths    config.Paths
+	Progress *progress.Manager
+
+	mu    sync.Mutex
+	locks map[int]*sync.Mutex
+}
+
+func NewManager(paths config.Paths, prog *progress.Manager) *Manager {
+	return &Manager{Paths: paths, Progress: prog, locks: map[int]*sync.Mutex{}}
+}
+
+func (m *Manager) majorLock(major int) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.locks[major]
+	if l == nil {
+		l = &sync.Mutex{}
+		m.locks[major] = l
+	}
+	return l
+}
+
+// SlotID is the stable runtime id for a Java major version.
+func SlotID(major int) string { return fmt.Sprintf("temurin-%d", major) }
+
+func (m *Manager) runtimesDir() string { return filepath.Join(m.Paths.Java, "runtimes") }
+
+func binaryName() string {
+	if runtime.GOOS == "windows" {
+		return "java.exe"
+	}
+	return "java"
 }
 
 // BinaryPath returns the java executable inside a runtime.
-func BinaryPath(rt Runtime) string {
-	name := "java"
-	if runtime.GOOS == "windows" {
-		name = "java.exe"
-	}
-	return filepath.Join(rt.Path, "bin", name)
-}
+func BinaryPath(rt Runtime) string { return filepath.Join(rt.Path, "bin", binaryName()) }
 
 func (m *Manager) JavaBinary(rt Runtime) string { return BinaryPath(rt) }
 
 // Ensure makes sure a Temurin runtime of the given major version is installed,
 // downloading it if necessary. Returns the runtime.
 func (m *Manager) Ensure(ctx context.Context, major int) (Runtime, error) {
-	rts, _ := m.List()
-	for _, r := range rts {
-		if r.Major == major && r.Vendor == "temurin" {
-			if _, err := os.Stat(BinaryPath(r)); err == nil {
-				return r, nil
-			}
-		}
+	return m.EnsureWith(ctx, major, nil)
+}
+
+// EnsureWith is Ensure but reports into an existing task when one is given
+// (for example while creating an instance). It creates its own task when task
+// is nil.
+func (m *Manager) EnsureWith(ctx context.Context, major int, task *progress.Task) (rt Runtime, err error) {
+	if rt, ok := m.lookup(major); ok {
+		return rt, nil
 	}
-	return m.download(ctx, major)
+	lock := m.majorLock(major)
+	if !lock.TryLock() {
+		task.Stage(fmt.Sprintf("Waiting for another Java %d install", major))
+		lock.Lock()
+	}
+	defer lock.Unlock()
+	// Another install may have completed while waiting.
+	if rt, ok := m.lookup(major); ok {
+		return rt, nil
+	}
+	own := false
+	if task == nil {
+		task = m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Installing Java %d", major), "")
+		own = true
+	}
+	if own {
+		defer func() { task.End(err) }()
+	}
+	return m.download(task.Ctx(ctx), major, task)
+}
+
+// Update reinstalls the runtime for major from the latest Temurin release,
+// replacing the existing slot in place.
+func (m *Manager) Update(ctx context.Context, major int) (rt Runtime, err error) {
+	lock := m.majorLock(major)
+	lock.Lock()
+	defer lock.Unlock()
+	task := m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Updating Java %d", major), "")
+	defer func() { task.End(err) }()
+	return m.download(task.Ctx(ctx), major, task)
 }
 
 // Remove deletes an installed runtime by ID.
-func (m *Manager) Remove(id string) error {
+func (m *Manager) Remove(id string) (err error) {
 	rts, err := m.List()
 	if err != nil {
 		return err
 	}
+	var target Runtime
+	found := false
 	for _, r := range rts {
 		if r.ID == id {
-			return os.RemoveAll(filepath.Join(m.Paths.Java, "temurin", r.ID))
+			target, found = r, true
+			break
 		}
 	}
-	return fmt.Errorf("runtime %s not found", id)
+	if !found {
+		return fmt.Errorf("runtime %s not found", id)
+	}
+	title := fmt.Sprintf("Removing Java %d", target.Major)
+	task := m.Progress.Start(context.Background(), progress.KindJavaRemove, title, "")
+	task.Cancelable(false)
+	defer func() { task.End(err) }()
+	return progress.RemoveAll(task.Ctx(context.Background()), target.Path, task)
 }
 
+func (m *Manager) lookup(major int) (Runtime, bool) {
+	rts, _ := m.List()
+	for _, r := range rts {
+		if r.Major == major && r.Vendor == "temurin" {
+			if _, err := os.Stat(BinaryPath(r)); err == nil {
+				return r, true
+			}
+		}
+	}
+	return Runtime{}, false
+}
+
+// List discovers runtime slots on disk under <data>/java/runtimes.
 func (m *Manager) List() ([]Runtime, error) {
-	// Runtimes are discovered on disk under <data>/java/temurin.
-	var out []Runtime
-	root := filepath.Join(m.Paths.Java, "temurin")
+	root := m.runtimesDir()
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return out, nil
+			return nil, nil
 		}
 		return nil, err
 	}
+	out := make([]Runtime, 0, len(entries))
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
-		// find bin/java
-		bin := "java"
-		if runtime.GOOS == "windows" {
-			bin = "java.exe"
+		md, err := readMetadata(dir)
+		if err != nil {
+			continue
 		}
-		if _, err := os.Stat(filepath.Join(dir, "bin", bin)); err != nil {
-			// maybe nested
-			nested, _ := findJavaRoot(dir)
-			if nested == "" {
-				continue
-			}
-			dir = nested
+		rt := md.runtime(dir)
+		if _, err := os.Stat(BinaryPath(rt)); err != nil {
+			continue
 		}
-		// parse major from dir name prefix (temurin-<major>-...)
-		major := 0
-		parts := strings.Split(e.Name(), "-")
-		if len(parts) >= 2 {
-			fmt.Sscanf(parts[1], "%d", &major)
-		}
-		out = append(out, Runtime{
-			ID:      e.Name(),
-			Vendor:  "temurin",
-			Version: e.Name(),
-			Major:   major,
-			Arch:    runtime.GOARCH,
-			Path:    dir,
-		})
+		out = append(out, rt)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Major < out[j].Major })
 	return out, nil
+}
+
+func readMetadata(dir string) (metadata, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "runtime.json"))
+	if err != nil {
+		return metadata{}, err
+	}
+	var md metadata
+	if err := json.Unmarshal(b, &md); err != nil {
+		return metadata{}, err
+	}
+	if md.ID == "" || md.Major <= 0 {
+		return metadata{}, fmt.Errorf("invalid runtime metadata in %s", dir)
+	}
+	return md, nil
+}
+
+func writeMetadata(dir string, md metadata) error {
+	b, err := json.MarshalIndent(md, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, ".runtime.json.tmp")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "runtime.json"))
 }
 
 func findJavaRoot(dir string) (string, error) {
@@ -148,8 +258,9 @@ func findJavaRoot(dir string) (string, error) {
 	return found, nil
 }
 
-// download fetches a Temurin JRE for the given major version.
-func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
+// download fetches a Temurin JRE for the given major version and installs it
+// into its runtime slot.
+func (m *Manager) download(ctx context.Context, major int, task *progress.Task) (Runtime, error) {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "mac"
@@ -162,6 +273,7 @@ func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
 		arch = "aarch64"
 	}
 
+	task.Stage(fmt.Sprintf("Resolving Temurin Java %d", major))
 	url := fmt.Sprintf("https://api.adoptium.net/v3/assets/feature_releases/%d/ga?architecture=%s&image_type=jre&os=%s&page=0&page_size=1&sort_method=DEFAULT&sort_order=DESC&vendor=adoptium", major, arch, osName)
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	resp, err := http.DefaultClient.Do(req)
@@ -191,23 +303,23 @@ func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
 	a := assets[0]
 	pkg := a.Binaries[0].Package
 
-	// Download binary.
+	// Download the archive (cached across installs).
 	cacheDir := filepath.Join(m.Paths.Cache, "downloads")
-	os.MkdirAll(cacheDir, 0o755)
 	cacheFile := filepath.Join(cacheDir, pkg.Name)
 	if _, err := os.Stat(cacheFile); err != nil {
-		if err := downloadFile(ctx, pkg.Link, cacheFile, m.Events, "java.download"); err != nil {
+		task.Stage("Downloading " + pkg.Name)
+		if err := download.ToFile(ctx, nil, pkg.Link, cacheFile, nil, task); err != nil {
 			return Runtime{}, err
 		}
 	}
-	// Verify checksum.
 	if pkg.Checksum != "" {
+		task.Stage("Verifying Java download")
 		f, err := os.Open(cacheFile)
 		if err != nil {
 			return Runtime{}, err
 		}
 		h := sha256.New()
-		_, err = io.Copy(h, f)
+		_, err = io.Copy(h, task.Reader(f))
 		f.Close()
 		if err != nil {
 			return Runtime{}, err
@@ -217,160 +329,67 @@ func (m *Manager) download(ctx context.Context, major int) (Runtime, error) {
 			return Runtime{}, fmt.Errorf("checksum mismatch for java download")
 		}
 	}
+	// Adoptium names JRE releases "jdk-<version>" too; keep the version clean.
+	version := strings.TrimPrefix(a.ReleaseName, "jdk-")
+	return m.installArchive(ctx, cacheFile, major, version, pkg.Checksum, pkg.Link, task)
+}
 
-	id := fmt.Sprintf("temurin-%d-%s", major, a.ReleaseName)
-	target := filepath.Join(m.Paths.Java, "temurin", id)
-	if err := os.MkdirAll(target, 0o755); err != nil {
+// installArchive extracts a Temurin archive and swaps it into the runtime slot
+// for major. The archive is normalised so the slot root is the Java home:
+// <slot>/bin/java is always valid, whatever the archive's internal layout.
+func (m *Manager) installArchive(ctx context.Context, archivePath string, major int, releaseName, checksum, source string, task *progress.Task) (Runtime, error) {
+	runtimesDir := m.runtimesDir()
+	if err := os.MkdirAll(runtimesDir, 0o755); err != nil {
 		return Runtime{}, err
 	}
-	if err := extractArchive(cacheFile, target); err != nil {
-		_ = os.RemoveAll(target)
+	tmp, err := os.MkdirTemp(runtimesDir, fmt.Sprintf(".install-%d-", major))
+	if err != nil {
 		return Runtime{}, err
 	}
-	root, _ := findJavaRoot(target)
-	if root == "" {
-		_ = os.RemoveAll(target)
+	defer os.RemoveAll(tmp)
+
+	task.Stage("Extracting Java runtime")
+	if err := archive.Extract(ctx, archivePath, tmp, "Extracting Java runtime", task); err != nil {
+		return Runtime{}, err
+	}
+	home, err := findJavaRoot(tmp)
+	if err != nil {
+		return Runtime{}, err
+	}
+	if home == "" {
 		return Runtime{}, fmt.Errorf("downloaded java archive has no java binary")
 	}
-	rt := Runtime{
-		ID:      id,
-		Vendor:  "temurin",
-		Version: a.ReleaseName,
-		Major:   major,
-		Arch:    runtime.GOARCH,
-		Path:    root,
-	}
-	return rt, nil
-}
 
-func downloadFile(ctx context.Context, url, dest string, ev *events.Bus, topic string) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
+	md := metadata{
+		ID:          SlotID(major),
+		Vendor:      "temurin",
+		Major:       major,
+		Version:     releaseName,
+		Arch:        runtime.GOARCH,
+		OS:          runtime.GOOS,
+		Source:      source,
+		SHA256:      checksum,
+		InstalledAt: time.Now().UTC(),
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("download status %d", resp.StatusCode)
+	if err := writeMetadata(home, md); err != nil {
+		return Runtime{}, err
 	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	total := resp.ContentLength
-	var downloaded int64
-	buf := make([]byte, 32*1024)
-	for {
-		n, rerr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, werr := f.Write(buf[:n]); werr != nil {
-				return werr
-			}
-			downloaded += int64(n)
-			if ev != nil && total > 0 {
-				ev.Publish(topic, map[string]any{"downloaded": downloaded, "total": total})
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return rerr
-		}
-	}
-	return nil
-}
 
-func extractArchive(src, dest string) error {
-	if strings.HasSuffix(src, ".zip") {
-		return extractZip(src, dest)
-	}
-	return extractTarGz(src, dest)
-}
-
-func extractZip(src, dest string) error {
-	r, err := zip.OpenReader(src)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	for _, f := range r.File {
-		target, err := safepath.Join(dest, f.Name)
-		if err != nil {
-			return err
-		}
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		out, err := os.Create(target)
-		if err != nil {
-			rc.Close()
-			return err
-		}
-		_, err = io.Copy(out, rc)
-		out.Close()
-		rc.Close()
-		if err != nil {
-			return err
+	// Swap the slot in place: move the old runtime aside, move the new one in,
+	// then drop the old tree. On Windows the move fails cleanly if a running
+	// server still has the old java executable open.
+	slot := filepath.Join(runtimesDir, md.ID)
+	old := filepath.Join(runtimesDir, "."+md.ID+".old")
+	_ = os.RemoveAll(old)
+	if _, err := os.Stat(slot); err == nil {
+		if err := os.Rename(slot, old); err != nil {
+			return Runtime{}, fmt.Errorf("replace runtime %s: %w", md.ID, err)
 		}
 	}
-	return nil
-}
-
-func extractTarGz(src, dest string) error {
-	f, err := os.Open(src)
-	if err != nil {
-		return err
+	if err := os.Rename(home, slot); err != nil {
+		_ = os.Rename(old, slot) // put the previous runtime back
+		return Runtime{}, err
 	}
-	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		target, err := safepath.Join(dest, hdr.Name)
-		if err != nil {
-			return err
-		}
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			out, err := os.Create(target)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(out, tr)
-			out.Close()
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	_ = os.RemoveAll(old)
+	return md.runtime(slot), nil
 }

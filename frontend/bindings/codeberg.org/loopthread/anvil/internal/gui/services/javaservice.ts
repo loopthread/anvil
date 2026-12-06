@@ -25,3 +25,10 @@ export function List(): $CancellablePromise<java$0.Runtime[] | null> {
 export function Remove(id: string): $CancellablePromise<void> {
     return $Call.ByID(1194678534, id);
 }
+
+/**
+ * Update replaces an installed runtime with the latest Temurin patch release.
+ */
+export function Update(major: number): $CancellablePromise<java$0.Runtime> {
+    return $Call.ByID(906169979, major);
+}

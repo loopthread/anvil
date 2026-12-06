@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 
 	"codeberg.org/loopthread/anvil/internal/core/java"
 	"codeberg.org/loopthread/anvil/internal/state"
@@ -18,6 +19,32 @@ func (s *JavaService) Install(major int) (java.Runtime, error) {
 	return state.Java.Ensure(context.Background(), major)
 }
 
+// Update replaces an installed runtime with the latest Temurin patch release.
+func (s *JavaService) Update(major int) (java.Runtime, error) {
+	if err := runtimeInUse(java.SlotID(major)); err != nil {
+		return java.Runtime{}, err
+	}
+	return state.Java.Update(context.Background(), major)
+}
+
 func (s *JavaService) Remove(id string) error {
+	if err := runtimeInUse(id); err != nil {
+		return err
+	}
 	return state.Java.Remove(id)
+}
+
+// runtimeInUse refuses operations on a runtime that a running server uses:
+// removing or replacing it would break that server.
+func runtimeInUse(id string) error {
+	list, err := state.Inst.List()
+	if err != nil {
+		return err
+	}
+	for _, in := range list {
+		if in.JavaID == id && state.Proc.IsRunning(in.ID) {
+			return fmt.Errorf("runtime is in use by running instance %q", in.Name)
+		}
+	}
+	return nil
 }
