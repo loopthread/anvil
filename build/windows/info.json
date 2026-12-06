@@ -5,11 +5,11 @@
 	"info": {
 		"0409": {
 			"ProductVersion": "0.1.0",
-			"CompanyName": "My Company",
-			"FileDescription": "A anvil application",
-			"LegalCopyright": "© 2026, My Company",
-			"ProductName": "My Product",
-			"Comments": "This is a comment"
+			"CompanyName": "loopthread",
+			"FileDescription": "Minecraft server manager",
+			"LegalCopyright": "© 2026, loopthread",
+			"ProductName": "Anvil",
+			"Comments": ""
 		}
 	}
 }

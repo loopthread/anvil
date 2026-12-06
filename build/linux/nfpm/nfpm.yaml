@@ -3,26 +3,26 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "anvil.exe"
+name: "anvil"
 arch: ${GOARCH}
 platform: "linux"
 version: "0.1.0"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A anvil application"
-vendor: "My Company"
-homepage: "https://wails.io"
+description: "Minecraft server manager"
+vendor: "loopthread"
+homepage: "https://codeberg.org/loopthread/anvil"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/anvil.exe"
-    dst: "/usr/local/bin/anvil.exe"
+  - src: "./bin/anvil"
+    dst: "/usr/local/bin/anvil"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/anvil.exe.png"
-  - src: "./build/linux/anvil.exe.desktop"
-    dst: "/usr/share/applications/anvil.exe.desktop"
+    dst: "/usr/share/icons/hicolor/1024x1024/apps/anvil.png"
+  - src: "./build/linux/anvil.desktop"
+    dst: "/usr/share/applications/anvil.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

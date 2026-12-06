@@ -10,24 +10,24 @@
     <Installer
         Path="anvil.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\loopthread\Anvil">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
+        PackageName="Anvil"
+        PackageDisplayName="Anvil"
+        PublisherName="CN=loopthread"
+        PublisherDisplayName="loopthread"
         Version="0.1.0.0"
-        PackageDescription="A anvil application">
+        PackageDescription="Minecraft server manager">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="io.github.anvil"
-                Description="A anvil application"
-                DisplayName="My Product"
+                Id="org.loopthread.anvil"
+                Description="Minecraft server manager"
+                DisplayName="Anvil"
                 ExecutableName="anvil.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
@@ -41,9 +41,9 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A anvil application</Description>
+            <DisplayName>Anvil</DisplayName>
+            <PublisherDisplayName>loopthread</PublisherDisplayName>
+            <Description>Minecraft server manager</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="380" viewBox="0 0 540 380">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#131722"/>
+      <stop offset="1" stop-color="#080a0f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="65%">
+      <stop offset="0" stop-color="#e8a33d" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#e8a33d" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="540" height="380" fill="url(#bg)"/>
+  <rect width="540" height="380" fill="url(#glow)"/>
+  <g stroke="#e8a33d" stroke-opacity="0.06" stroke-width="1">
+    <path d="M0 300 L540 240"/>
+    <path d="M0 320 L540 260"/>
+    <path d="M0 340 L540 280"/>
+  </g>
+  <text x="270" y="336" text-anchor="middle" fill="#b4bbcd"
+        font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15"
+        font-weight="600" letter-spacing="4">ANVIL</text>
+  <text x="270" y="356" text-anchor="middle" fill="#7e879e"
+        font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="11"
+        letter-spacing="0.5">Minecraft server manager</text>
+</svg>

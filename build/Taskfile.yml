@@ -237,25 +237,16 @@ tasks:
       - wails3 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .
 
   build:server:
-    summary: Builds the application in server mode (no GUI, HTTP server only)
+    summary: Builds the headless CLI binary (no GUI)
     desc: |
-      Builds a production server binary by default: -tags server,production,
-      -trimpath and a stripped binary, mirroring the desktop `build` task.
-      Server mode runs as a pure HTTP server without native GUI dependencies.
+      Builds a production headless binary by default: -tags server,production,
+      -trimpath and a stripped binary. Server mode is the CLI without native
+      GUI dependencies, for Linux servers and containers.
 
       Usage: task build:server [DEV=true] [OBFUSCATED=true] [EXTRA_TAGS=tag1,tag2]
-        DEV=true        development server (-tags server, no strip, inlining kept)
+        DEV=true        development build (-tags server, no strip, inlining kept)
         OBFUSCATED=true obfuscated build via garble (requires garble installed)
         EXTRA_TAGS      additional comma-separated build tags
-    deps:
-      - task: build:frontend
-        vars:
-          DEV:
-            ref: .DEV
-          BUILD_FLAGS:
-            ref: .BUILD_FLAGS
-          OBFUSCATED:
-            ref: .OBFUSCATED
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
@@ -274,23 +265,14 @@ tasks:
       - '"./{{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}}"'
 
   build:docker:
-    summary: Builds a Docker image for server mode deployment
+    summary: Builds a Docker image for headless CLI deployment
     desc: |
-      Creates a minimal Docker image containing the production server binary.
-      Defaults to a pure-Go static binary on a distroless/static base. The
-      production frontend is built first so the embedded assets are current.
+      Creates a minimal Docker image containing the headless CLI binary.
+      Defaults to a pure-Go static binary on a distroless/static base.
 
-      Usage: task build:docker [TAG=myapp:latest] [CGO_ENABLED=1] [GO_IMAGE=...] [RUNTIME_IMAGE=...]
-      For CGO apps, set CGO_ENABLED=1 with libc-compatible builder/runtime images, e.g.:
+      Usage: task build:docker [TAG=anvil:latest] [CGO_ENABLED=1] [GO_IMAGE=...] [RUNTIME_IMAGE=...]
+      For CGO builds, set CGO_ENABLED=1 with libc-compatible builder/runtime images, e.g.:
         task build:docker CGO_ENABLED=1 GO_IMAGE=golang:bookworm RUNTIME_IMAGE=gcr.io/distroless/base-debian12
-    deps:
-      # Build the production frontend so frontend/dist (embedded by the Go build
-      # inside the image) is present and current in the Docker build context.
-      # Pass the server,production tags so binding generation analyses the same
-      # build the Docker image compiles, not the default-tag build.
-      - task: build:frontend
-        vars:
-          BUILD_FLAGS: "-tags server,production"
     cmds:
       - >-
         docker build
@@ -310,21 +292,19 @@ tasks:
   run:docker:
     summary: Builds and runs the Docker image
     desc: |
-      Builds the Docker image and runs it, exposing port 8080.
-      Usage: task run:docker [TAG=myapp:latest] [PORT=8080]
-      Note: The internal container port is always 8080. The PORT variable
-      only changes the host port mapping. Ensure your app uses port 8080
-      or modify the Dockerfile to match your ServerOptions.Port setting.
+      Builds the Docker image and opens an interactive CLI session with the
+      Anvil data directory on a named volume.
+      Usage: task run:docker [TAG=anvil:latest] [DATA_VOLUME=anvil-data]
     deps:
       - task: build:docker
         vars:
           TAG:
             ref: .TAG
     cmds:
-      - docker run --rm -p {{.PORT | default "8080"}}:8080 {{.TAG | default (printf "%s:latest" .APP_NAME)}}
+      - docker run --rm -it -v {{.DATA_VOLUME | default "anvil-data"}}:/data {{.TAG | default (printf "%s:latest" .APP_NAME)}}
     vars:
       TAG: "{{.TAG}}"
-      PORT: "{{.PORT}}"
+      DATA_VOLUME: "{{.DATA_VOLUME}}"
 
   setup:docker:
     summary: Builds Docker image for cross-compilation (~800MB download)
