@@ -1,0 +1,226 @@
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { JavaService, errorMessage } from "../lib/api";
+import type { JavaRuntime } from "../lib/api";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
+import Icon from "../components/Icon.vue";
+
+const runtimes = ref<JavaRuntime[]>([]);
+const loading = ref(true);
+const major = ref(21);
+const installing = ref(false);
+const removing = ref("");
+const error = ref("");
+
+const majors = [8, 11, 17, 21, 25];
+
+async function load() {
+  loading.value = true;
+  error.value = "";
+  try {
+    runtimes.value = (await JavaService.List()) ?? [];
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function install() {
+  installing.value = true;
+  error.value = "";
+  try {
+    const rt = await JavaService.Install(major.value);
+    toast(`Installed Java ${rt.Major} (${rt.Vendor})`, "success");
+    await load();
+  } catch (e) {
+    error.value = errorMessage(e);
+    toast(error.value, "error");
+  } finally {
+    installing.value = false;
+  }
+}
+
+async function remove(rt: JavaRuntime) {
+  const r = await confirmAction({
+    title: `Remove Java ${rt.Major}?`,
+    message: "Instances using this runtime will need another one before they can start.",
+    detail: rt.Path,
+    confirmLabel: "Remove",
+    danger: true,
+  });
+  if (!r.ok) return;
+  removing.value = rt.ID;
+  try {
+    await JavaService.Remove(rt.ID);
+    toast("Runtime removed", "success");
+    await load();
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    removing.value = "";
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="java">
+    <div class="card card-pad intro">
+      <div class="row intro-head">
+        <span class="coffee"><Icon name="coffee" :size="18" /></span>
+        <div>
+          <h2>Java runtimes</h2>
+          <p class="muted small">
+            Anvil downloads and manages its own Eclipse Temurin runtimes, so Minecraft
+            servers never depend on the Java installed on your machine.
+          </p>
+        </div>
+      </div>
+      <div class="install-row">
+        <label class="field">
+          <span>Java major version</span>
+          <select v-model.number="major" :disabled="installing">
+            <option v-for="m in majors" :key="m" :value="m">Java {{ m }}</option>
+          </select>
+        </label>
+        <button class="btn primary" :disabled="installing" @click="install">
+          <span v-if="installing" class="spinner" />
+          <Icon v-else name="download" :size="13" />
+          {{ installing ? `Downloading Java ${major}…` : "Install runtime" }}
+        </button>
+      </div>
+      <p v-if="installing" class="hint small">
+        Downloading from Adoptium. This can take a few minutes on slow connections.
+      </p>
+      <div v-if="error" class="error-box">{{ error }}</div>
+    </div>
+
+    <div class="list-head">
+      <h2>Installed</h2>
+      <button class="btn ghost icon" :disabled="loading" aria-label="Refresh" @click="load">
+        <Icon name="refresh" :size="14" />
+      </button>
+    </div>
+
+    <div v-if="loading && !runtimes.length" class="muted small">Scanning runtimes…</div>
+
+    <div v-else-if="runtimes.length" class="runtime-list">
+      <div v-for="rt in runtimes" :key="rt.ID" class="runtime card">
+        <div class="runtime-main">
+          <span class="java-badge">Java {{ rt.Major || "?" }}</span>
+          <div class="runtime-info">
+            <strong>{{ rt.Vendor }} {{ rt.Version }}</strong>
+            <span class="mono tiny muted path" :title="rt.Path">{{ rt.Path }}</span>
+            <span class="tiny muted">{{ rt.Arch }} · {{ rt.ID }}</span>
+          </div>
+        </div>
+        <button class="btn xs danger" :disabled="removing === rt.ID" @click="remove(rt)">
+          <span v-if="removing === rt.ID" class="spinner" />
+          <Icon v-else name="trash" :size="11" />
+          Remove
+        </button>
+      </div>
+    </div>
+
+    <div v-else class="empty-state">
+      <Icon name="coffee" :size="22" />
+      <strong>No Java runtimes installed</strong>
+      <span>Install one above, or just create an instance: Anvil picks the right Java automatically.</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.java {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.intro-head {
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+.intro-head h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+.coffee {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--primary);
+  flex: 0 0 auto;
+}
+.install-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.list-head h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.runtime-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.runtime {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.7rem 0.85rem;
+}
+.runtime-main {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.java-badge {
+  padding: 0.25rem 0.55rem;
+  border-radius: 7px;
+  background: rgba(232, 163, 61, 0.12);
+  border: 1px solid rgba(232, 163, 61, 0.3);
+  color: var(--primary);
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.runtime-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+.runtime-info strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.path {
+  max-width: min(52vw, 560px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

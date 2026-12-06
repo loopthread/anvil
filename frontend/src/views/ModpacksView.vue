@@ -1,0 +1,513 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from "vue";
+import { ModpackService, errorMessage } from "../lib/api";
+import type { ModpackProject, ModpackVersion } from "../lib/api";
+import { formatCount, timeAgo } from "../lib/format";
+import {
+  isRunning,
+  loadMCVersions,
+  refreshInstances,
+  useInstanceStore,
+} from "../lib/store";
+import { toast } from "../lib/toast";
+import StatusBadge from "../components/StatusBadge.vue";
+import Icon from "../components/Icon.vue";
+import Modal from "../components/Modal.vue";
+
+const store = useInstanceStore();
+
+const provider = ref<"modrinth" | "curseforge">("modrinth");
+const query = ref("");
+const mc = ref("");
+const loader = ref("");
+const results = ref<ModpackProject[]>([]);
+const searching = ref(false);
+const error = ref("");
+
+const selected = ref<ModpackProject | null>(null);
+const versions = ref<ModpackVersion[]>([]);
+const versionsLoading = ref(false);
+const selectedVersionId = ref("");
+
+const installName = ref("");
+const installPort = ref(25565);
+const installMemory = ref(2048);
+const installing = ref(false);
+
+const busy = reactive<Record<string, string>>({});
+
+const exportState = reactive({
+  open: false,
+  instanceId: "",
+  instanceName: "",
+  format: "modrinth",
+  out: "",
+  busy: false,
+  result: "",
+});
+
+const installed = computed(() => store.instances.filter((i) => i.ModpackID));
+
+onMounted(() => {
+  loadMCVersions();
+});
+
+const loaders = [
+  { value: "", label: "Any loader" },
+  { value: "fabric", label: "Fabric" },
+  { value: "forge", label: "Forge" },
+  { value: "quilt", label: "Quilt" },
+  { value: "neoforge", label: "NeoForge" },
+];
+
+async function search() {
+  searching.value = true;
+  error.value = "";
+  try {
+    results.value =
+      (await ModpackService.Search(provider.value, query.value, mc.value, loader.value, 20)) ?? [];
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    searching.value = false;
+  }
+}
+
+async function selectProject(p: ModpackProject) {
+  selected.value = p;
+  versions.value = [];
+  selectedVersionId.value = "";
+  installName.value = p.Name;
+  versionsLoading.value = true;
+  error.value = "";
+  try {
+    versions.value =
+      (await ModpackService.GetVersions(provider.value, p.ID, mc.value, loader.value)) ?? [];
+    if (versions.value.length) selectedVersionId.value = versions.value[0].ID;
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    versionsLoading.value = false;
+  }
+}
+
+async function install() {
+  if (!selected.value || !selectedVersionId.value) return;
+  installing.value = true;
+  error.value = "";
+  try {
+    await ModpackService.Install(
+      provider.value,
+      selected.value.ID,
+      selectedVersionId.value,
+      installName.value.trim() || selected.value.Name,
+      installPort.value,
+      installMemory.value,
+    );
+    toast(`Installed “${selected.value.Name}”`, "success");
+    await refreshInstances(false);
+  } catch (e) {
+    error.value = errorMessage(e);
+    toast(error.value, "error");
+  } finally {
+    installing.value = false;
+  }
+}
+
+async function update(id: string) {
+  busy[id] = "update";
+  try {
+    const [v, updated] = await ModpackService.Update(id);
+    toast(updated ? `Updated to ${v?.Name ?? v?.ID ?? "new version"}` : "Already up to date", updated ? "success" : "info");
+    await refreshInstances(false);
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    delete busy[id];
+  }
+}
+
+async function sync(id: string) {
+  busy[id] = "sync";
+  try {
+    await ModpackService.Sync(id);
+    toast("Mods synced to modpack", "success");
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    delete busy[id];
+  }
+}
+
+function openExport(id: string, name: string) {
+  exportState.open = true;
+  exportState.instanceId = id;
+  exportState.instanceName = name;
+  exportState.format = "modrinth";
+  exportState.out = "";
+  exportState.result = "";
+}
+
+async function doExport() {
+  exportState.busy = true;
+  try {
+    exportState.result = await ModpackService.Export(
+      exportState.instanceId,
+      exportState.format,
+      exportState.out.trim(),
+    );
+    toast("Modpack exported", "success");
+  } catch (e) {
+    exportState.result = errorMessage(e);
+    toast(exportState.result, "error");
+  } finally {
+    exportState.busy = false;
+  }
+}
+</script>
+
+<template>
+  <div class="modpacks">
+    <div class="card card-pad search-card">
+      <div class="search-row">
+        <select v-model="provider" aria-label="Provider">
+          <option value="modrinth">Modrinth</option>
+          <option value="curseforge">CurseForge</option>
+        </select>
+        <div class="search grow">
+          <Icon name="search" :size="14" />
+          <input
+            v-model="query"
+            placeholder="Search modpacks…"
+            @keyup.enter="search"
+          />
+        </div>
+        <input v-model="mc" class="mc" list="mp-mc-versions" placeholder="MC version" />
+        <datalist id="mp-mc-versions">
+          <option v-for="v in store.mcVersions" :key="v" :value="v" />
+        </datalist>
+        <select v-model="loader" aria-label="Loader">
+          <option v-for="l in loaders" :key="l.value" :value="l.value">{{ l.label }}</option>
+        </select>
+        <button class="btn primary" :disabled="searching" @click="search">
+          <span v-if="searching" class="spinner" />
+          <Icon v-else name="search" :size="13" />
+          {{ searching ? "Searching…" : "Search" }}
+        </button>
+      </div>
+      <p v-if="provider === 'curseforge'" class="cf-note tiny muted">
+        CurseForge requires a <span class="mono">CURSEFORGE_API_KEY</span> environment variable.
+      </p>
+      <div v-if="error" class="error-box">{{ error }}</div>
+    </div>
+
+    <div class="mp-layout">
+      <div class="card results-card">
+        <div class="card-head">
+          <h2>Results</h2>
+          <span v-if="results.length" class="tiny muted">{{ results.length }} found</span>
+        </div>
+        <ul class="results">
+          <li
+            v-for="p in results"
+            :key="p.ID"
+            :class="{ sel: selected?.ID === p.ID }"
+            @click="selectProject(p)"
+          >
+            <div class="spread">
+              <strong class="truncate">{{ p.Name }}</strong>
+              <span class="badge info tiny">{{ p.Provider }}</span>
+            </div>
+            <p v-if="p.Description" class="desc">{{ p.Description }}</p>
+            <span class="tiny muted">
+              <Icon name="download" :size="10" /> {{ formatCount(p.Downloads) }} downloads
+            </span>
+          </li>
+          <li v-if="!results.length" class="results-empty muted small">
+            {{ searching ? "Searching…" : "Search for a modpack to get started." }}
+          </li>
+        </ul>
+      </div>
+
+      <div class="card detail-card">
+        <template v-if="selected">
+          <div class="card-head">
+            <h2 class="truncate">{{ selected.Name }}</h2>
+            <span class="badge info tiny">{{ selected.Provider }}</span>
+          </div>
+          <p v-if="selected.Description" class="detail-desc">{{ selected.Description }}</p>
+
+          <div v-if="versionsLoading" class="muted small">Loading versions…</div>
+          <template v-else-if="versions.length">
+            <label class="field">
+              <span>Version</span>
+              <select v-model="selectedVersionId">
+                <option v-for="v in versions" :key="v.ID" :value="v.ID">
+                  {{ v.Name }}{{ v.MCVersion ? ` · ${v.MCVersion}` : "" }}{{ v.Loader ? ` · ${v.Loader}` : "" }}
+                </option>
+              </select>
+            </label>
+          </template>
+          <div v-else class="hint small">No versions match the current MC version / loader filters.</div>
+
+          <div class="install-grid">
+            <label class="field">
+              <span>Instance name</span>
+              <input v-model="installName" placeholder="Instance name" />
+            </label>
+            <label class="field">
+              <span>Port</span>
+              <input v-model.number="installPort" type="number" min="1" max="65535" />
+            </label>
+            <label class="field">
+              <span>Memory (MB)</span>
+              <input v-model.number="installMemory" type="number" min="512" step="512" />
+            </label>
+          </div>
+
+          <button
+            class="btn primary install-btn"
+            :disabled="installing || !selectedVersionId"
+            @click="install"
+          >
+            <span v-if="installing" class="spinner" />
+            <Icon v-else name="download" :size="13" />
+            {{ installing ? "Installing… this can take a while" : "Install as new instance" }}
+          </button>
+        </template>
+        <div v-else class="empty-state detail-empty">
+          <Icon name="package" :size="22" />
+          <strong>Select a modpack</strong>
+          <span>Pick a result on the left to see versions and install it.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Installed modpack instances</h2>
+        <span class="tiny muted">{{ installed.length }}</span>
+      </div>
+      <ul v-if="installed.length" class="modpack-instances">
+        <li v-for="i in installed" :key="i.ID">
+          <div class="mi-info">
+            <div class="row">
+              <strong>{{ i.Name }}</strong>
+              <StatusBadge :running="isRunning(i.ID)" />
+            </div>
+            <span class="tiny muted mono">
+              {{ i.ModpackID }}<template v-if="i.ModpackVersion"> @ {{ i.ModpackVersion }}</template>
+              · updated {{ timeAgo(i.UpdatedAt) }}
+            </span>
+          </div>
+          <div class="row wrap">
+            <button class="btn xs" :disabled="!!busy[i.ID]" @click="update(i.ID)">
+              <span v-if="busy[i.ID] === 'update'" class="spinner" />
+              <Icon v-else name="refresh" :size="11" />
+              Update
+            </button>
+            <button class="btn xs" :disabled="!!busy[i.ID]" @click="sync(i.ID)">
+              <Icon name="restart" :size="11" /> Sync
+            </button>
+            <button class="btn xs" @click="openExport(i.ID, i.Name)">
+              <Icon name="upload" :size="11" /> Export
+            </button>
+          </div>
+        </li>
+      </ul>
+      <div v-else class="muted small">No modpack instances installed yet.</div>
+    </div>
+
+    <Modal
+      v-if="exportState.open"
+      :title="`Export “${exportState.instanceName}”`"
+      @close="exportState.open = false"
+    >
+      <div class="export-form">
+        <label class="field">
+          <span>Format</span>
+          <select v-model="exportState.format">
+            <option value="modrinth">Modrinth (.mrpack)</option>
+            <option value="curseforge">CurseForge (.zip)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Output path (optional)</span>
+          <input v-model="exportState.out" placeholder="Leave empty for the default location" />
+        </label>
+        <div v-if="exportState.result" class="result-box mono tiny">{{ exportState.result }}</div>
+        <div class="row export-actions">
+          <button class="btn ghost" @click="exportState.open = false">Close</button>
+          <button class="btn primary" :disabled="exportState.busy" @click="doExport">
+            <span v-if="exportState.busy" class="spinner" />
+            <Icon v-else name="upload" :size="13" />
+            Export
+          </button>
+        </div>
+      </div>
+    </Modal>
+  </div>
+</template>
+
+<style scoped>
+.modpacks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.search-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.search-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 180px;
+  padding-left: 0.55rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.search:focus-within {
+  border-color: var(--primary);
+}
+.search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0;
+}
+.search input:focus {
+  box-shadow: none;
+}
+.mc {
+  width: 130px;
+}
+.cf-note {
+  margin: 0;
+}
+.mp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+.results-card {
+  padding: 0.85rem;
+  min-height: 260px;
+}
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 480px;
+  overflow: auto;
+}
+.results li {
+  padding: 0.55rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.results li:hover {
+  background: var(--panel-2);
+}
+.results li.sel {
+  background: var(--panel-2);
+  border-color: var(--border-strong);
+}
+.desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0.2rem 0 0.3rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.results-empty {
+  cursor: default;
+  padding: 1rem 0.6rem;
+}
+.detail-card {
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-height: 260px;
+}
+.detail-desc {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  max-height: 7.5em;
+  overflow: auto;
+}
+.install-grid {
+  display: grid;
+  grid-template-columns: 1fr 100px 110px;
+  gap: 0.5rem;
+}
+.install-btn {
+  align-self: flex-start;
+}
+.detail-empty {
+  flex: 1;
+}
+.modpack-instances {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.modpack-instances li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+.mi-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.result-box {
+  padding: 0.5rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+  user-select: text;
+}
+.export-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .mp-layout {
+    grid-template-columns: 1fr;
+  }
+  .install-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

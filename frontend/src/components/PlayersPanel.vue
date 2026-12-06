@@ -1,0 +1,272 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { InstanceService, errorMessage } from "../lib/api";
+import type { PlayerList } from "../lib/api";
+import { isRunning } from "../lib/store";
+import { toast } from "../lib/toast";
+import Icon from "./Icon.vue";
+
+const props = defineProps<{ instanceId: string }>();
+
+type PlayerAction =
+  | "kick"
+  | "ban"
+  | "pardon"
+  | "op"
+  | "deop"
+  | "whitelistAdd"
+  | "whitelistRemove";
+
+const players = ref<PlayerList | null>(null);
+const loading = ref(false);
+const busy = ref("");
+const error = ref("");
+const playerName = ref("");
+const action = ref<PlayerAction>("kick");
+const reason = ref("");
+const whitelistOut = ref("");
+
+const running = computed(() => isRunning(props.instanceId));
+const online = computed(() => players.value?.players ?? []);
+const needsReason = computed(() => action.value === "kick" || action.value === "ban");
+
+async function loadPlayers() {
+  if (!running.value) return;
+  loading.value = true;
+  error.value = "";
+  try {
+    players.value = await InstanceService.Players(props.instanceId);
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function apply(act: PlayerAction, player: string) {
+  const name = player.trim();
+  if (!name) {
+    toast("Enter a player name first", "error");
+    return;
+  }
+  busy.value = `${act}:${name}`;
+  error.value = "";
+  try {
+    switch (act) {
+      case "kick":
+        await InstanceService.Kick(props.instanceId, name, reason.value);
+        break;
+      case "ban":
+        await InstanceService.Ban(props.instanceId, name, reason.value);
+        break;
+      case "pardon":
+        await InstanceService.Pardon(props.instanceId, name);
+        break;
+      case "op":
+        await InstanceService.Op(props.instanceId, name);
+        break;
+      case "deop":
+        await InstanceService.Deop(props.instanceId, name);
+        break;
+      case "whitelistAdd":
+        await InstanceService.WhitelistAdd(props.instanceId, name);
+        break;
+      case "whitelistRemove":
+        await InstanceService.WhitelistRemove(props.instanceId, name);
+        break;
+    }
+    toast(`${label(act)} ${name}`, "success");
+    await loadPlayers();
+  } catch (e) {
+    error.value = errorMessage(e);
+    toast(error.value, "error");
+  } finally {
+    busy.value = "";
+  }
+}
+
+function label(act: PlayerAction): string {
+  switch (act) {
+    case "kick":
+      return "Kicked";
+    case "ban":
+      return "Banned";
+    case "pardon":
+      return "Pardoned";
+    case "op":
+      return "Opped";
+    case "deop":
+      return "Deopped";
+    case "whitelistAdd":
+      return "Whitelisted";
+    case "whitelistRemove":
+      return "Removed from whitelist:";
+  }
+}
+
+async function applyForm() {
+  await apply(action.value, playerName.value);
+}
+
+async function whitelist(cmd: "on" | "off" | "list") {
+  error.value = "";
+  try {
+    if (cmd === "on") {
+      await InstanceService.WhitelistOn(props.instanceId);
+      whitelistOut.value = "Whitelist enabled.";
+    } else if (cmd === "off") {
+      await InstanceService.WhitelistOff(props.instanceId);
+      whitelistOut.value = "Whitelist disabled.";
+    } else {
+      whitelistOut.value = (await InstanceService.WhitelistList(props.instanceId)) ?? "";
+    }
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
+}
+
+watch(running, (isOn) => {
+  if (isOn) loadPlayers();
+});
+
+onMounted(loadPlayers);
+</script>
+
+<template>
+  <div class="players">
+    <div class="card-pad panel">
+      <div class="spread">
+        <div class="row">
+          <h3>Online players</h3>
+          <span v-if="players" class="badge info">{{ players.online }}/{{ players.max }}</span>
+        </div>
+        <button class="btn xs ghost" :disabled="!running || loading" @click="loadPlayers">
+          <Icon name="refresh" :size="12" /> Refresh
+        </button>
+      </div>
+
+      <div v-if="!running" class="hint">Start the server to see and manage players.</div>
+      <div v-else-if="loading && !players" class="muted small">Loading players…</div>
+      <div v-else-if="!online.length" class="muted small empty">No players online.</div>
+      <ul v-else class="player-list">
+        <li v-for="p in online" :key="p">
+          <span class="player-name">{{ p }}</span>
+          <div class="row player-actions">
+            <button class="btn xs" :disabled="!!busy" @click="apply('op', p)">Op</button>
+            <button class="btn xs" :disabled="!!busy" @click="apply('deop', p)">Deop</button>
+            <button class="btn xs" :disabled="!!busy" @click="apply('kick', p)">Kick</button>
+            <button class="btn xs danger" :disabled="!!busy" @click="apply('ban', p)">Ban</button>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card-pad panel">
+      <h3>Manage player</h3>
+      <form class="manage-row" @submit.prevent="applyForm">
+        <input v-model="playerName" placeholder="Player name" :disabled="!running" />
+        <select v-model="action" :disabled="!running">
+          <option value="kick">Kick</option>
+          <option value="ban">Ban</option>
+          <option value="pardon">Pardon</option>
+          <option value="op">Op</option>
+          <option value="deop">Deop</option>
+          <option value="whitelistAdd">Whitelist add</option>
+          <option value="whitelistRemove">Whitelist remove</option>
+        </select>
+        <input
+          v-if="needsReason"
+          v-model="reason"
+          placeholder="Reason (optional)"
+          :disabled="!running"
+        />
+        <button class="btn primary sm" type="submit" :disabled="!running || !playerName.trim()">
+          Apply
+        </button>
+      </form>
+    </div>
+
+    <div class="card-pad panel">
+      <div class="spread">
+        <h3>Whitelist</h3>
+        <div class="row">
+          <button class="btn xs" :disabled="!running" @click="whitelist('on')">On</button>
+          <button class="btn xs" :disabled="!running" @click="whitelist('off')">Off</button>
+          <button class="btn xs" :disabled="!running" @click="whitelist('list')">List</button>
+        </div>
+      </div>
+      <pre v-if="whitelistOut" class="wl-out">{{ whitelistOut }}</pre>
+      <div v-else class="muted small">Whitelist contents will appear here.</div>
+    </div>
+
+    <div v-if="error" class="error-box">{{ error }}</div>
+  </div>
+</template>
+
+<style scoped>
+.players {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+}
+.panel h3 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.55rem;
+}
+.spread h3 {
+  margin-bottom: 0;
+}
+.player-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+}
+.player-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+.player-name {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+.player-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.manage-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.manage-row input {
+  flex: 1;
+  min-width: 130px;
+}
+.wl-out {
+  margin: 0.55rem 0 0;
+  padding: 0.55rem;
+  max-height: 160px;
+  overflow: auto;
+  background: #05070b;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--text-dim);
+  user-select: text;
+}
+.empty {
+  padding: 0.4rem 0;
+}
+</style>

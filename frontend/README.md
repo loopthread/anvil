@@ -1,18 +1,24 @@
-# Vue 3 + TypeScript + Vite
+# Anvil frontend
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Vue 3 + TypeScript + Vite UI for Anvil, the Minecraft server manager.
 
-## Recommended IDE Setup
+## Structure
 
-- [VS Code](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur) + [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin).
+- `src/App.vue` — app shell: sidebar navigation, top bar, view routing.
+- `src/views/` — top-level screens (Dashboard, Instances, Modpacks, Java).
+- `src/components/` — reusable UI (instance detail, console, players, RCON, backups, dialogs…).
+- `src/lib/` — shared state, formatting helpers, toasts, confirm dialogs, bindings wrapper.
+- `src/styles.css` — design tokens and global styles.
+- `bindings/` — generated Wails bindings. Do not edit; regenerate with
+  `wails3 generate bindings -clean=true -ts -i` from the repo root.
 
-## Type Support For `.vue` Imports in TS
+## Commands
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin) to make the TypeScript language service aware of `.vue` types.
+```sh
+pnpm install        # install dependencies
+pnpm dev            # Vite dev server (used by `wails3 dev`)
+pnpm build          # type-check (vue-tsc) + production build into dist/
+```
 
-If the standalone TypeScript plugin doesn't feel fast enough to you, Volar has also implemented a [Take Over Mode](https://github.com/johnsoncodehk/volar/discussions/471#discussioncomment-1361669) that is more performant. You can enable it by the following steps:
-
-1. Disable the built-in TypeScript Extension
-   1. Run `Extensions: Show Built-in Extensions` from VSCode's command palette
-   2. Find `TypeScript and JavaScript Language Features`, right click and select `Disable (Workspace)`
-2. Reload the VSCode window by running `Developer: Reload Window` from the command palette.
+The desktop app embeds `frontend/dist`, so run `pnpm build` before `go build .`
+unless the Wails dev workflow already handled it.

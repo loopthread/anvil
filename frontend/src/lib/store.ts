@@ -1,0 +1,142 @@
+import { computed, reactive } from "vue";
+import { InstanceService, errorMessage } from "./api";
+import type { Instance } from "./api";
+
+export interface InstanceStatus {
+  instance_id?: string;
+  running?: boolean;
+  pid?: number;
+  started_at?: string;
+  exit_code?: number;
+  has_exited?: boolean;
+}
+
+export interface InstanceStats {
+  running?: boolean;
+  pid?: number;
+  cpu_percent?: number;
+  rss_bytes?: number;
+}
+
+interface StoreState {
+  instances: Instance[];
+  statuses: Record<string, InstanceStatus>;
+  stats: Record<string, InstanceStats>;
+  selectedId: string;
+  loading: boolean;
+  error: string;
+  mcVersions: string[];
+  mcVersionsLoading: boolean;
+  mcVersionsError: string;
+}
+
+const state = reactive<StoreState>({
+  instances: [],
+  statuses: {},
+  stats: {},
+  selectedId: "",
+  loading: true,
+  error: "",
+  mcVersions: [],
+  mcVersionsLoading: false,
+  mcVersionsError: "",
+});
+
+let pollTimer: number | undefined;
+let mcVersionsPromise: Promise<void> | null = null;
+
+export function useInstanceStore() {
+  return state;
+}
+
+export function isRunning(id: string): boolean {
+  return !!state.statuses[id]?.running;
+}
+
+export function statusOf(id: string): InstanceStatus {
+  return state.statuses[id] ?? {};
+}
+
+export function statsOf(id: string): InstanceStats {
+  return state.stats[id] ?? {};
+}
+
+export const runningCount = computed(
+  () => state.instances.filter((i) => state.statuses[i.ID]?.running).length,
+);
+
+export async function refreshInstances(showLoading = true): Promise<void> {
+  if (showLoading) state.loading = true;
+  try {
+    state.instances = (await InstanceService.ListInstances()) ?? [];
+    state.error = "";
+    if (state.selectedId && !state.instances.some((i) => i.ID === state.selectedId)) {
+      state.selectedId = "";
+    }
+    // Drop status/stats cached for instances that no longer exist.
+    const ids = new Set(state.instances.map((i) => i.ID));
+    for (const id of Object.keys(state.statuses)) {
+      if (!ids.has(id)) delete state.statuses[id];
+    }
+    for (const id of Object.keys(state.stats)) {
+      if (!ids.has(id)) delete state.stats[id];
+    }
+    await refreshStatuses();
+  } catch (e) {
+    state.error = errorMessage(e);
+  } finally {
+    state.loading = false;
+  }
+}
+
+export async function refreshStatuses(): Promise<void> {
+  await Promise.all(
+    state.instances.map(async (i) => {
+      try {
+        const [st, stats] = await Promise.all([
+          InstanceService.Status(i.ID),
+          InstanceService.Stats(i.ID),
+        ]);
+        state.statuses[i.ID] = (st ?? {}) as InstanceStatus;
+        state.stats[i.ID] = (stats ?? {}) as InstanceStats;
+      } catch {
+        // Transient: an instance may vanish while we poll.
+      }
+    }),
+  );
+}
+
+export function startPolling(intervalMs = 4000): void {
+  if (pollTimer) return;
+  pollTimer = window.setInterval(refreshStatuses, intervalMs);
+}
+
+export function stopPolling(): void {
+  if (pollTimer) {
+    window.clearInterval(pollTimer);
+    pollTimer = undefined;
+  }
+}
+
+/**
+ * Load the Minecraft release list from Mojang's manifest (cached for the
+ * session). Year-based versions like 26.3 show up automatically.
+ */
+export function loadMCVersions(force = false): Promise<void> {
+  if (!force && state.mcVersions.length) return Promise.resolve();
+  if (mcVersionsPromise) return mcVersionsPromise;
+  state.mcVersionsLoading = true;
+  mcVersionsPromise = (async () => {
+    try {
+      const list = (await InstanceService.MCVersions()) ?? [];
+      state.mcVersions = list.filter((v) => v.Type === "release").map((v) => v.ID);
+      state.mcVersionsError = "";
+    } catch (e) {
+      state.mcVersionsError = errorMessage(e);
+    } finally {
+      state.mcVersionsLoading = false;
+      mcVersionsPromise = null;
+    }
+  })();
+  return mcVersionsPromise;
+}

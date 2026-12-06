@@ -1,0 +1,31 @@
+// Central re-exports of the generated Wails bindings plus small helpers.
+import * as InstanceService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/instanceservice";
+import * as ModpackService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/modpackservice";
+import * as BackupService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/backupservice";
+import * as JavaService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/javaservice";
+
+export { InstanceService, ModpackService, BackupService, JavaService };
+
+export { LoaderKind } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
+export type {
+  CreateRequest,
+  Instance,
+  PlayerList,
+} from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
+export type { Backup } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/backup/models";
+export type {
+  Project as ModpackProject,
+  Version as ModpackVersion,
+} from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";
+export type { Runtime as JavaRuntime } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/java/models";
+
+/** Turn whatever the backend threw into a readable one-line message. */
+export function errorMessage(e: unknown): string {
+  if (e == null) return "Unknown error";
+  if (typeof e === "string") return e.replace(/^Error:\s*/, "");
+  if (e instanceof Error) return e.message;
+  if (typeof e === "object" && "message" in e) {
+    return String((e as { message: unknown }).message);
+  }
+  return String(e);
+}
