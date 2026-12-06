@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"codeberg.org/loopthread/anvil/internal/core/events"
@@ -251,38 +250,12 @@ func WriteServerProperties(serverDir string, in Instance) error {
 	path := filepath.Join(serverDir, "server.properties")
 	// Preserve settings written by the server or a modpack; only manage the
 	// keys Anvil needs.
-	managed := [][2]string{
-		{"server-port", strconv.Itoa(in.Port)},
-		{"rcon.port", strconv.Itoa(in.RCONPort)},
-		{"rcon.password", in.RCONPassword},
-		{"enable-rcon", "true"},
-		{"motd", strings.ReplaceAll(in.Name, "\n", " ")},
-	}
-	seen := map[string]bool{}
-	var lines []string
+	doc := PropertiesDoc{LineEnding: "\n"}
 	if data, err := os.ReadFile(path); err == nil {
-		for _, line := range strings.Split(string(data), "\n") {
-			key := strings.TrimSpace(strings.SplitN(line, "=", 2)[0])
-			replaced := false
-			for _, kv := range managed {
-				if key == kv[0] {
-					lines = append(lines, kv[0]+"="+kv[1])
-					seen[kv[0]] = true
-					replaced = true
-					break
-				}
-			}
-			if !replaced {
-				lines = append(lines, line)
-			}
-		}
+		doc = ParseProperties(data)
 	}
-	for _, kv := range managed {
-		if !seen[kv[0]] {
-			lines = append(lines, kv[0]+"="+kv[1])
-		}
-	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	doc.Merge(ManagedServerProperties(in))
+	if err := writeFileAtomic(path, doc.Bytes(), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644)
