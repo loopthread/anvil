@@ -3,14 +3,18 @@ import * as InstanceService from "../../bindings/codeberg.org/loopthread/anvil/i
 import * as ModpackService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/modpackservice";
 import * as BackupService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/backupservice";
 import * as JavaService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/javaservice";
+import * as ConfigService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/configservice";
 
-export { InstanceService, ModpackService, BackupService, JavaService };
+export { InstanceService, ModpackService, BackupService, JavaService, ConfigService };
 
 export { LoaderKind } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type {
   CreateRequest,
   Instance,
   PlayerList,
+  PropertiesDoc,
+  PropertyLine,
+  PropertySpec,
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type { Backup } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/backup/models";
 export type {

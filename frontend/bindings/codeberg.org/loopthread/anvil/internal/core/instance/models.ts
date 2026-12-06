@@ -66,3 +66,42 @@ export interface PlayerList {
     "players": string[] | null;
     "raw": string;
 }
+
+/**
+ * PropertiesDoc is an editable .properties document. Order, comments and
+ * duplicate keys are preserved.
+ */
+export interface PropertiesDoc {
+    "lines": PropertyLine[] | null;
+    "lineEnding": string;
+}
+
+/**
+ * PropertyLine is a single line of a Java .properties file. Comments and
+ * blank lines are kept verbatim so reading and writing a file does not lose
+ * them. Entry lines keep the raw text as well, so untouched lines round-trip
+ * byte for byte even when they use an unusual separator or spacing.
+ */
+export interface PropertyLine {
+    "kind": string;
+    "key"?: string;
+    "value"?: string;
+    "raw"?: string;
+}
+
+/**
+ * PropertySpec describes one server.properties key for the GUI editor.
+ */
+export interface PropertySpec {
+    "key": string;
+
+    /**
+     * bool | int | string | enum
+     */
+    "type": string;
+    "default": string;
+    "group": string;
+    "description": string;
+    "options"?: string[] | null;
+    "managed": boolean;
+}

@@ -9,5 +9,8 @@ export type {
     CreateRequest,
     Instance,
     MCVersion,
-    PlayerList
+    PlayerList,
+    PropertiesDoc,
+    PropertyLine,
+    PropertySpec
 } from "./models.js";
