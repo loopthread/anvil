@@ -8,5 +8,6 @@ export {
 export type {
     CreateRequest,
     Instance,
+    MCVersion,
     PlayerList
 } from "./models.js";

@@ -7,6 +7,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as instance$0 from "../../core/instance/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as modpack$0 from "../../core/modpack/models.js";
 
 export function Export(instanceID: string, format: string, out: string): $CancellablePromise<string> {
@@ -17,7 +20,7 @@ export function GetVersions(provider: string, projectID: string, mc: string, loa
     return $Call.ByID(3621515558, provider, projectID, mc, loader);
 }
 
-export function Install(provider: string, projectID: string, versionID: string, name: string, port: number, memory: number): $CancellablePromise<any> {
+export function Install(provider: string, projectID: string, versionID: string, name: string, port: number, memory: number): $CancellablePromise<instance$0.Instance> {
     return $Call.ByID(4126289272, provider, projectID, versionID, name, port, memory);
 }
 

@@ -3,7 +3,6 @@ package commands
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"codeberg.org/loopthread/anvil/internal/state"
 
@@ -56,25 +55,18 @@ var javaInstallCmd = &cobra.Command{
 }
 
 func init() {
-	javaInstallCmd.Flags().IntVar(&javaInstallMajor, "major", 21, "Java major version (8,17,21)")
+	javaInstallCmd.Flags().IntVar(&javaInstallMajor, "major", 21, "Java major version (8, 17, 21, 25)")
 }
-
-var javaRemoveID string
 
 var javaRemoveCmd = &cobra.Command{
 	Use:   "remove [id]",
 	Short: "Remove a Java runtime",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// best-effort: remove dir
-		rts, _ := state.Java.List()
-		for _, r := range rts {
-			if r.ID == args[0] {
-				os.RemoveAll(r.Path)
-				fmt.Println("Removed", args[0])
-				return nil
-			}
+		if err := state.Java.Remove(args[0]); err != nil {
+			return err
 		}
-		return fmt.Errorf("runtime %s not found", args[0])
+		fmt.Println("Removed", args[0])
+		return nil
 	},
 }

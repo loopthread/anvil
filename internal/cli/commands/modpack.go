@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
@@ -40,7 +41,7 @@ var modpackSearchCmd = &cobra.Command{
 		kind := modpack.ProviderKind(mpProvider)
 		loader := instance.LoaderKind(mpLoader)
 		res, err := state.Modpack.Search(context.Background(), kind, modpack.SearchFilters{
-			Query:     args[0],
+			Query:     strings.Join(args, " "),
 			MCVersion: mpMC,
 			Loader:    loader,
 			Limit:     mpLimit,

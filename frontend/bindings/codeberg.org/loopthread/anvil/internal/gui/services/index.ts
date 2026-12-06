@@ -3,9 +3,11 @@
 
 import * as BackupService from "./backupservice.js";
 import * as InstanceService from "./instanceservice.js";
+import * as JavaService from "./javaservice.js";
 import * as ModpackService from "./modpackservice.js";
 export {
     BackupService,
     InstanceService,
+    JavaService,
     ModpackService
 };

@@ -38,6 +38,6 @@ var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("anvil 0.1.0-dev")
+		fmt.Println("anvil", rootCmd.Version)
 	},
 }

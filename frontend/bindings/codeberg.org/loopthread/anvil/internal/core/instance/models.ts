@@ -51,6 +51,15 @@ export enum LoaderKind {
     LoaderNeoForge = "neoforge",
 };
 
+/**
+ * MCVersion is a Minecraft version listed in Mojang's version manifest.
+ */
+export interface MCVersion {
+    "ID": string;
+    "Type": string;
+    "ReleaseTime": string;
+}
+
 export interface PlayerList {
     "online": number;
     "max": number;

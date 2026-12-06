@@ -20,7 +20,7 @@ func (s *ModpackService) GetVersions(provider, projectID, mc, loader string) ([]
 	return state.Modpack.GetVersions(context.Background(), modpack.ProviderKind(provider), projectID, mc, instance.LoaderKind(loader))
 }
 
-func (s *ModpackService) Install(provider, projectID, versionID, name string, port, memory int) (interface{}, error) {
+func (s *ModpackService) Install(provider, projectID, versionID, name string, port, memory int) (instance.Instance, error) {
 	return state.Modpack.Install(context.Background(), modpack.ProviderKind(provider), projectID, versionID, name, port, memory)
 }
 

@@ -18,6 +18,10 @@ export function Ban(id: string, player: string, reason: string): $CancellablePro
     return $Call.ByID(3889307186, id, player, reason);
 }
 
+export function CrashReportContent(id: string, path: string): $CancellablePromise<string> {
+    return $Call.ByID(2899288527, id, path);
+}
+
 export function CrashReports(id: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(3913618055, id);
 }
@@ -48,6 +52,13 @@ export function Logs(id: string, n: number): $CancellablePromise<string[] | null
 
 export function LogsFiltered(id: string, query: string, n: number): $CancellablePromise<string[] | null> {
     return $Call.ByID(1508118005, id, query, n);
+}
+
+/**
+ * MCVersions returns Minecraft versions from Mojang's manifest, newest first.
+ */
+export function MCVersions(): $CancellablePromise<instance$0.MCVersion[] | null> {
+    return $Call.ByID(2070202252);
 }
 
 export function Op(id: string, player: string): $CancellablePromise<void> {

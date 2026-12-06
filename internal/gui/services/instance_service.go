@@ -1,6 +1,8 @@
 package services
 
 import (
+	"context"
+
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/state"
 )
@@ -12,12 +14,17 @@ func (s *InstanceService) ListInstances() ([]instance.Instance, error) {
 	return state.Inst.List()
 }
 
+// MCVersions returns Minecraft versions from Mojang's manifest, newest first.
+func (s *InstanceService) MCVersions() ([]instance.MCVersion, error) {
+	return instance.ListMCVersions(context.Background())
+}
+
 func (s *InstanceService) CreateInstance(req instance.CreateRequest) (instance.Instance, error) {
-	return state.Inst.Create(nilContext(), req)
+	return state.Inst.Create(context.Background(), req)
 }
 
 func (s *InstanceService) StartInstance(id string) error {
-	return state.Inst.Start(nilContext(), id)
+	return state.Inst.Start(context.Background(), id)
 }
 
 func (s *InstanceService) StopInstance(id string) error {
@@ -25,7 +32,7 @@ func (s *InstanceService) StopInstance(id string) error {
 }
 
 func (s *InstanceService) RestartInstance(id string) error {
-	return state.Inst.Restart(nilContext(), id)
+	return state.Inst.Restart(context.Background(), id)
 }
 
 func (s *InstanceService) DeleteInstance(id string, deleteFiles bool) error {
@@ -118,4 +125,8 @@ func (s *InstanceService) Stats(id string) map[string]any {
 
 func (s *InstanceService) CrashReports(id string) ([]string, error) {
 	return state.Inst.CrashReports(id)
+}
+
+func (s *InstanceService) CrashReportContent(id, path string) (string, error) {
+	return state.Inst.CrashReportContent(id, path)
 }

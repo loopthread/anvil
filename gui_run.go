@@ -26,6 +26,7 @@ func runGUI() {
 			application.NewService(&services.InstanceService{}),
 			application.NewService(&services.ModpackService{}),
 			application.NewService(&services.BackupService{}),
+			application.NewService(&services.JavaService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
