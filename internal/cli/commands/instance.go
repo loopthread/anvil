@@ -38,6 +38,7 @@ func init() {
 	InstanceCmd.AddCommand(instanceRCONCmd)
 	InstanceCmd.AddCommand(instanceCrashLogsCmd)
 	InstanceCmd.AddCommand(instanceBackupsCmd)
+	InstanceCmd.AddCommand(instancePropsCmd)
 }
 
 var instanceListCmd = &cobra.Command{
@@ -328,6 +329,64 @@ var instanceConsoleCmd = &cobra.Command{
 		close(done)
 		return nil
 	},
+}
+
+var instancePropsCmd = &cobra.Command{
+	Use:   "props",
+	Short: "Read and edit server.properties",
+}
+
+var instancePropsGetCmd = &cobra.Command{
+	Use:   "get [id] [key]",
+	Short: "Show server.properties entries",
+	Args:  cobra.RangeArgs(1, 2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		doc, err := state.Inst.ReadServerProperties(args[0])
+		if err != nil {
+			return err
+		}
+		if len(args) == 2 {
+			value, ok := doc.Get(args[1])
+			if !ok {
+				return fmt.Errorf("%s is not set", args[1])
+			}
+			fmt.Println(value)
+			return nil
+		}
+		for _, line := range doc.Lines {
+			if line.Kind == instance.PropertyEntry {
+				fmt.Printf("%s=%s\n", line.Key, line.Value)
+			}
+		}
+		return nil
+	},
+}
+
+var instancePropsSetCmd = &cobra.Command{
+	Use:   "set [id] key=value",
+	Short: "Set a server.properties value",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		key, value, ok := strings.Cut(args[1], "=")
+		if !ok || key == "" {
+			return fmt.Errorf("expected key=value")
+		}
+		doc, err := state.Inst.ReadServerProperties(args[0])
+		if err != nil {
+			return err
+		}
+		doc.Set(key, value)
+		if err := state.Inst.SaveServerProperties(args[0], doc); err != nil {
+			return err
+		}
+		fmt.Printf("%s=%s\n", key, value)
+		return nil
+	},
+}
+
+func init() {
+	instancePropsCmd.AddCommand(instancePropsGetCmd)
+	instancePropsCmd.AddCommand(instancePropsSetCmd)
 }
 
 // followLogs prints the recent log tail, then streams new lines from the

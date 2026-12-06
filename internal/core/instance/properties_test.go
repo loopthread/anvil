@@ -106,3 +106,24 @@ func TestPropertiesEscapesNewlines(t *testing.T) {
 		t.Errorf("Bytes() = %q", got)
 	}
 }
+
+func TestCheckManagedProperties(t *testing.T) {
+	in := Instance{Name: "Test", Port: 25565, RCONPort: 25575, RCONPassword: "secret"}
+	current := ParseProperties([]byte("server-port=25565\nmotd=Test\nother=1\n"))
+	same := ParseProperties([]byte("server-port=25565\nmotd=Test\nother=2\n"))
+	if err := checkManagedProperties(same, current, in); err != nil {
+		t.Errorf("unchanged managed keys rejected: %v", err)
+	}
+	edited := ParseProperties([]byte("server-port=25566\nmotd=Test\nother=1\n"))
+	if err := checkManagedProperties(edited, current, in); err == nil {
+		t.Errorf("edited managed key should be rejected")
+	}
+	removed := ParseProperties([]byte("motd=Test\nother=1\n"))
+	if err := checkManagedProperties(removed, current, in); err == nil {
+		t.Errorf("removed managed key should be rejected")
+	}
+	added := ParseProperties([]byte("server-port=25565\nmotd=Test\nrcon.port=25575\n"))
+	if err := checkManagedProperties(added, current, in); err == nil {
+		t.Errorf("new managed key should be rejected")
+	}
+}
