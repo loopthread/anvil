@@ -1,9 +1,11 @@
 package state
 
 import (
+	"context"
 	"database/sql"
 	"os"
 
+	"codeberg.org/loopthread/anvil/internal/core/backup"
 	"codeberg.org/loopthread/anvil/internal/core/config"
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
@@ -24,6 +26,7 @@ var (
 	Proc    *serverproc.Manager
 	Inst    *instance.Manager
 	Modpack *modpack.Manager
+	Backup  *backup.Manager
 )
 
 func Init(dataDir string) error {
@@ -55,5 +58,8 @@ func Init(dataDir string) error {
 		modpack.ProviderCurseForge: curseforge.New(ev, apiKey),
 	}
 	Modpack = modpack.NewManager(paths, db, im, providers, ev)
+	bm := backup.NewManager(paths, im, pm, ev)
+	Backup = bm
+	bm.StartScheduler(context.Background())
 	return nil
 }

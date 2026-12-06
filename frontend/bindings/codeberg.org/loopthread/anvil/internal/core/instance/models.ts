@@ -30,6 +30,7 @@ export interface Instance {
     "MemoryMB": number;
     "ModpackID": string;
     "ModpackVersion": string;
+    "BackupIntervalHours": number;
     "CreatedAt": string;
     "UpdatedAt": string;
 }
@@ -49,3 +50,10 @@ export enum LoaderKind {
     LoaderQuilt = "quilt",
     LoaderNeoForge = "neoforge",
 };
+
+export interface PlayerList {
+    "online": number;
+    "max": number;
+    "players": string[] | null;
+    "raw": string;
+}

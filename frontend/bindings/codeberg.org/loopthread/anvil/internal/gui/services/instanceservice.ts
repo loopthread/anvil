@@ -14,12 +14,28 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as instance$0 from "../../core/instance/models.js";
 
+export function Ban(id: string, player: string, reason: string): $CancellablePromise<void> {
+    return $Call.ByID(3889307186, id, player, reason);
+}
+
+export function CrashReports(id: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3913618055, id);
+}
+
 export function CreateInstance(req: instance$0.CreateRequest): $CancellablePromise<instance$0.Instance> {
     return $Call.ByID(4100049230, req);
 }
 
 export function DeleteInstance(id: string, deleteFiles: boolean): $CancellablePromise<void> {
     return $Call.ByID(852389649, id, deleteFiles);
+}
+
+export function Deop(id: string, player: string): $CancellablePromise<void> {
+    return $Call.ByID(3112070617, id, player);
+}
+
+export function Kick(id: string, player: string, reason: string): $CancellablePromise<void> {
+    return $Call.ByID(3006853259, id, player, reason);
 }
 
 export function ListInstances(): $CancellablePromise<instance$0.Instance[] | null> {
@@ -30,8 +46,36 @@ export function Logs(id: string, n: number): $CancellablePromise<string[] | null
     return $Call.ByID(3665863722, id, n);
 }
 
+export function LogsFiltered(id: string, query: string, n: number): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1508118005, id, query, n);
+}
+
+export function Op(id: string, player: string): $CancellablePromise<void> {
+    return $Call.ByID(3755037230, id, player);
+}
+
+export function Pardon(id: string, player: string): $CancellablePromise<void> {
+    return $Call.ByID(1516544913, id, player);
+}
+
+export function Players(id: string): $CancellablePromise<instance$0.PlayerList> {
+    return $Call.ByID(828775245, id);
+}
+
+export function RCONCommand(id: string, cmd: string): $CancellablePromise<string> {
+    return $Call.ByID(3745991268, id, cmd);
+}
+
 export function RestartInstance(id: string): $CancellablePromise<void> {
     return $Call.ByID(4111158995, id);
+}
+
+export function SaveAll(id: string): $CancellablePromise<void> {
+    return $Call.ByID(550001455, id);
+}
+
+export function Say(id: string, msg: string): $CancellablePromise<void> {
+    return $Call.ByID(1539108644, id, msg);
 }
 
 export function SendCommand(id: string, cmd: string): $CancellablePromise<void> {
@@ -52,4 +96,24 @@ export function Status(id: string): $CancellablePromise<{ [_ in string]?: any } 
 
 export function StopInstance(id: string): $CancellablePromise<void> {
     return $Call.ByID(911323518, id);
+}
+
+export function WhitelistAdd(id: string, player: string): $CancellablePromise<void> {
+    return $Call.ByID(1072338557, id, player);
+}
+
+export function WhitelistList(id: string): $CancellablePromise<string> {
+    return $Call.ByID(3158608458, id);
+}
+
+export function WhitelistOff(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1767584347, id);
+}
+
+export function WhitelistOn(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2450241047, id);
+}
+
+export function WhitelistRemove(id: string, player: string): $CancellablePromise<void> {
+    return $Call.ByID(1247122266, id, player);
 }

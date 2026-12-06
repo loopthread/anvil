@@ -20,6 +20,7 @@ type Paths struct {
 	Instances string
 	Java      string
 	Cache     string
+	Backups   string
 }
 
 // ResolveDataDir determines the data directory using the precedence:
@@ -51,8 +52,9 @@ func NewPaths(dataDir string) (Paths, error) {
 		Instances: filepath.Join(dataDir, "instances"),
 		Java:      filepath.Join(dataDir, "java"),
 		Cache:     filepath.Join(dataDir, "cache"),
+		Backups:   filepath.Join(dataDir, "backups"),
 	}
-	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
+	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return Paths{}, fmt.Errorf("create data dir %s: %w", d, err)
 		}

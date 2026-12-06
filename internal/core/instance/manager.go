@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -230,6 +231,185 @@ func (m *Manager) Logs(id string, n int) []string { return m.Proc.Logs(id, n) }
 func (m *Manager) Status(id string) serverproc.ProcessInfo { return m.Proc.Status(id) }
 
 func (m *Manager) Stats(id string) map[string]any { return m.Proc.Stats(id) }
+
+// ---- RCON helpers (player management) ----
+
+type PlayerList struct {
+	Online  int      `json:"online"`
+	Max     int      `json:"max"`
+	Players []string `json:"players"`
+	Raw     string   `json:"raw"`
+}
+
+func (m *Manager) rconClient(id string) (*rcon.Client, error) {
+	in, err := m.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	return rcon.Dial(fmt.Sprintf("127.0.0.1:%d", in.RCONPort), in.RCONPassword, 5*time.Second)
+}
+
+func (m *Manager) Players(id string) (PlayerList, error) {
+	c, err := m.rconClient(id)
+	if err != nil {
+		return PlayerList{}, err
+	}
+	defer c.Close()
+	raw, err := c.Command("list")
+	if err != nil {
+		return PlayerList{}, err
+	}
+	pl := PlayerList{Raw: raw}
+	// parse "There are X of Y players online: a, b"
+	// best-effort
+	fmt.Sscanf(raw, "There are %d of %d players online:", &pl.Online, &pl.Max)
+	if idx := strings.Index(raw, ":"); idx >= 0 && idx+1 < len(raw) {
+		names := strings.TrimSpace(raw[idx+1:])
+		if names != "" {
+			for _, n := range strings.Split(names, ",") {
+				n = strings.TrimSpace(n)
+				if n != "" {
+					pl.Players = append(pl.Players, n)
+				}
+			}
+		}
+	}
+	if pl.Players == nil {
+		pl.Players = []string{}
+	}
+	return pl, nil
+}
+
+func (m *Manager) RCONCommand(id, cmd string) (string, error) {
+	c, err := m.rconClient(id)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	return c.Command(cmd)
+}
+
+func (m *Manager) Kick(id, player, reason string) error {
+	cmd := "kick " + player
+	if reason != "" {
+		cmd += " " + reason
+	}
+	_, err := m.RCONCommand(id, cmd)
+	return err
+}
+
+func (m *Manager) Ban(id, player, reason string) error {
+	cmd := "ban " + player
+	if reason != "" {
+		cmd += " " + reason
+	}
+	_, err := m.RCONCommand(id, cmd)
+	return err
+}
+
+func (m *Manager) Pardon(id, player string) error {
+	_, err := m.RCONCommand(id, "pardon "+player)
+	return err
+}
+
+func (m *Manager) Op(id, player string) error {
+	_, err := m.RCONCommand(id, "op "+player)
+	return err
+}
+
+func (m *Manager) Deop(id, player string) error {
+	_, err := m.RCONCommand(id, "deop "+player)
+	return err
+}
+
+func (m *Manager) WhitelistAdd(id, player string) error {
+	_, err := m.RCONCommand(id, "whitelist add "+player)
+	return err
+}
+
+func (m *Manager) WhitelistRemove(id, player string) error {
+	_, err := m.RCONCommand(id, "whitelist remove "+player)
+	return err
+}
+
+func (m *Manager) WhitelistList(id string) (string, error) {
+	return m.RCONCommand(id, "whitelist list")
+}
+
+func (m *Manager) WhitelistOn(id string) error {
+	_, err := m.RCONCommand(id, "whitelist on")
+	return err
+}
+
+func (m *Manager) WhitelistOff(id string) error {
+	_, err := m.RCONCommand(id, "whitelist off")
+	return err
+}
+
+func (m *Manager) SaveAll(id string) error {
+	_, err := m.RCONCommand(id, "save-all")
+	return err
+}
+
+func (m *Manager) Say(id, msg string) error {
+	_, err := m.RCONCommand(id, "say "+msg)
+	return err
+}
+
+func (m *Manager) StopViaRCON(id string) error {
+	_, err := m.RCONCommand(id, "stop")
+	return err
+}
+
+// ---- Log search ----
+
+func (m *Manager) LogsFiltered(id, query string, n int) []string {
+	logs := m.Logs(id, n)
+	if strings.TrimSpace(query) == "" {
+		return logs
+	}
+	q := strings.ToLower(query)
+	var out []string
+	for _, l := range logs {
+		if strings.Contains(strings.ToLower(l), q) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// ---- Backup interval ----
+
+func (m *Manager) SetBackupInterval(id string, hours int) error {
+	if err := m.Repo().SetBackupInterval(id, hours); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ---- Crash reports ----
+
+func (m *Manager) CrashReports(id string) ([]string, error) {
+	serverDir := filepath.Join(m.Paths.Instances, id, "server")
+	entries, err := os.ReadDir(serverDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(e.Name(), "crash-") && strings.HasSuffix(e.Name(), ".log") {
+			out = append(out, filepath.Join(serverDir, e.Name()))
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
 
 func (m *Manager) javaRuntime(id string) (java.Runtime, error) {
 	rts, err := m.Java.List()

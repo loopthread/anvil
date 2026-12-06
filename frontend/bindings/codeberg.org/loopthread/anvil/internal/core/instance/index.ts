@@ -7,5 +7,6 @@ export {
 
 export type {
     CreateRequest,
-    Instance
+    Instance,
+    PlayerList
 } from "./models.js";

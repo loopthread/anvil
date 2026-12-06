@@ -5,7 +5,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -145,6 +148,18 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		p.mu.Unlock()
 		if m.events != nil {
 			m.events.Publish("instance.exit."+spec.InstanceID, map[string]any{"code": p.exitCode})
+		}
+		// write crash report on abnormal exit
+		if p.exitCode != 0 {
+			ts := time.Now().UTC().Format("20060102-150405")
+			crashPath := filepath.Join(spec.WorkDir, "crash-"+ts+".log")
+			lines := p.logs.last(200)
+			var b strings.Builder
+			for _, l := range lines {
+				b.WriteString(l)
+				b.WriteString("\n")
+			}
+			_ = os.WriteFile(crashPath, []byte(b.String()), 0o644)
 		}
 		// auto restart
 		if spec.AutoRestart && p.exitCode != 0 {

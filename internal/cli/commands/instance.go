@@ -31,6 +31,12 @@ func init() {
 	InstanceCmd.AddCommand(instanceSendCmd)
 	InstanceCmd.AddCommand(instanceLogsCmd)
 	InstanceCmd.AddCommand(instanceConsoleCmd)
+	InstanceCmd.AddCommand(instanceBackupCmd)
+	InstanceCmd.AddCommand(instanceRestoreCmd)
+	InstanceCmd.AddCommand(instancePlayersCmd)
+	InstanceCmd.AddCommand(instanceRCONCmd)
+	InstanceCmd.AddCommand(instanceCrashLogsCmd)
+	InstanceCmd.AddCommand(instanceBackupsCmd)
 }
 
 var instanceListCmd = &cobra.Command{
@@ -192,6 +198,115 @@ var instanceLogsCmd = &cobra.Command{
 	},
 }
 
+var instanceBackupCmd = &cobra.Command{
+	Use:   "backup [id]",
+	Short: "Create a world backup for an instance",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		bk, err := state.Backup.Create(context.Background(), args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Created backup %s (%d bytes)\n", bk.ID, bk.Size)
+		return nil
+	},
+}
+
+var restoreFile string
+
+var instanceRestoreCmd = &cobra.Command{
+	Use:   "restore [id]",
+	Short: "Restore an instance from a backup zip",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if restoreFile == "" {
+			// use latest
+			bks, err := state.Backup.List(args[0])
+			if err != nil || len(bks) == 0 {
+				return fmt.Errorf("no backups found")
+			}
+			restoreFile = bks[0].Path
+		}
+		if err := state.Backup.Restore(context.Background(), args[0], restoreFile); err != nil {
+			return err
+		}
+		fmt.Println("Restored", args[0], "from", restoreFile)
+		return nil
+	},
+}
+
+func init() {
+	instanceRestoreCmd.Flags().StringVar(&restoreFile, "file", "", "Backup zip path (default: latest)")
+}
+
+var instancePlayersCmd = &cobra.Command{
+	Use:   "players [id]",
+	Short: "List online players",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		pl, err := state.Inst.Players(args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Online: %d/%d\n", pl.Online, pl.Max)
+		for _, p := range pl.Players {
+			fmt.Println(" -", p)
+		}
+		return nil
+	},
+}
+
+var instanceRCONCmd = &cobra.Command{
+	Use:   "rcon [id] [command...]",
+	Short: "Run an RCON command",
+	Args:  cobra.MinimumNArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		command := strings.Join(args[1:], " ")
+		out, err := state.Inst.RCONCommand(args[0], command)
+		if err != nil {
+			return err
+		}
+		fmt.Println(out)
+		return nil
+	},
+}
+
+var instanceBackupsCmd = &cobra.Command{
+	Use:   "backups [id]",
+	Short: "List backups",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		bks, err := state.Backup.List(args[0])
+		if err != nil {
+			return err
+		}
+		for _, b := range bks {
+			fmt.Printf("%s\t%d bytes\n", b.ID, b.Size)
+		}
+		if len(bks) == 0 {
+			fmt.Println("No backups.")
+		}
+		return nil
+	},
+}
+var instanceCrashLogsCmd = &cobra.Command{
+	Use:   "crashlogs [id]",
+	Short: "List crash report files",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		files, err := state.Inst.CrashReports(args[0])
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			fmt.Println(f)
+		}
+		if len(files) == 0 {
+			fmt.Println("No crash reports.")
+		}
+		return nil
+	},
+}
 var instanceConsoleCmd = &cobra.Command{
 	Use:   "console [id]",
 	Short: "Attach to instance console (tail logs; type commands)",

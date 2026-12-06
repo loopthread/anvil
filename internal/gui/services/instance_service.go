@@ -52,6 +52,70 @@ func (s *InstanceService) Status(id string) map[string]any {
 	}
 }
 
+func (s *InstanceService) Players(id string) (instance.PlayerList, error) {
+	return state.Inst.Players(id)
+}
+
+func (s *InstanceService) RCONCommand(id, cmd string) (string, error) {
+	return state.Inst.RCONCommand(id, cmd)
+}
+
+func (s *InstanceService) Kick(id, player, reason string) error {
+	return state.Inst.Kick(id, player, reason)
+}
+
+func (s *InstanceService) Ban(id, player, reason string) error {
+	return state.Inst.Ban(id, player, reason)
+}
+
+func (s *InstanceService) Pardon(id, player string) error {
+	return state.Inst.Pardon(id, player)
+}
+
+func (s *InstanceService) Op(id, player string) error {
+	return state.Inst.Op(id, player)
+}
+
+func (s *InstanceService) Deop(id, player string) error {
+	return state.Inst.Deop(id, player)
+}
+
+func (s *InstanceService) WhitelistAdd(id, player string) error {
+	return state.Inst.WhitelistAdd(id, player)
+}
+
+func (s *InstanceService) WhitelistRemove(id, player string) error {
+	return state.Inst.WhitelistRemove(id, player)
+}
+
+func (s *InstanceService) WhitelistList(id string) (string, error) {
+	return state.Inst.WhitelistList(id)
+}
+
+func (s *InstanceService) WhitelistOn(id string) error {
+	return state.Inst.WhitelistOn(id)
+}
+
+func (s *InstanceService) WhitelistOff(id string) error {
+	return state.Inst.WhitelistOff(id)
+}
+
+func (s *InstanceService) SaveAll(id string) error {
+	return state.Inst.SaveAll(id)
+}
+
+func (s *InstanceService) Say(id, msg string) error {
+	return state.Inst.Say(id, msg)
+}
+
+func (s *InstanceService) LogsFiltered(id, query string, n int) []string {
+	return state.Inst.LogsFiltered(id, query, n)
+}
+
 func (s *InstanceService) Stats(id string) map[string]any {
 	return state.Inst.Stats(id)
+}
+
+func (s *InstanceService) CrashReports(id string) ([]string, error) {
+	return state.Inst.CrashReports(id)
 }
