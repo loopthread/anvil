@@ -28,8 +28,8 @@
 - First-class modpacks across Modrinth and CurseForge.
 - Cross-platform: Windows/Linux (amd64), macOS (arm64).
 
-Non-goals for now: a hosting/web control plane, mod development tooling,
-Bedrock servers and OS-level service installation.
+Non-goals for now: a multi-tenant hosting control plane, mod development
+tooling, Bedrock servers and OS-level service installation.
 
 ## Architecture
 
@@ -46,7 +46,8 @@ Bedrock servers and OS-level service installation.
 - `internal/core/safepath` guards every zip/tar entry written by extraction.
 
 Build variants: desktop (default tags, GUI + CLI) and headless
-(`-tags server`, CLI only, no GUI dependencies).
+(`-tags server`, CLI only, no GUI dependencies). The headless build is planned
+to also serve a web UI.
 
 ## Repository layout
 
@@ -97,10 +98,19 @@ multi-process registry, config file browser and `server.properties` editor.
   `progress`, `download` and `archive` are covered; provider, modpack parser,
   RCON and config tests are still planned.
 
+### M5 — Web UI (planned)
+- Serve a web equivalent of the desktop app from the headless/server build, so
+  an Anvil host can be managed remotely from a browser.
+- Reuse the existing Vue frontend and add an HTTP/WebSocket transport over the
+  GUI service layer instead of the Wails bindings.
+- Authentication, and clear rules for multiple users touching the same
+  instances, before it listens on a network interface.
+
 ## Open decisions
 
 1. Auto-update mechanism: self-update the binary or defer to OS package managers?
-2. Remote management of instances on another host.
+2. Web UI transport and auth model: HTTP/WebSocket bridge over the services;
+   single-user token vs. accounts and per-instance permissions?
 3. Telemetry/crash reporting: opt-in, or none? (currently none)
 4. Offline/air-gapped support: import a download cache instead of fetching.
 
