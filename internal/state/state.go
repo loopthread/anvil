@@ -11,6 +11,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/java"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/procreg"
 	"codeberg.org/loopthread/anvil/internal/core/providers/curseforge"
 	"codeberg.org/loopthread/anvil/internal/core/providers/modrinth"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
@@ -48,7 +49,7 @@ func Init(dataDir string) error {
 	Events = ev
 	jm := java.NewManager(paths, ev)
 	Java = jm
-	pm := serverproc.NewManager(ev)
+	pm := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
 	Proc = pm
 	im := instance.NewManager(paths, db, jm, pm, ev)
 	Inst = im

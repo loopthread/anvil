@@ -9,9 +9,6 @@ import (
 	"github.com/adrg/xdg"
 )
 
-// AppName is the canonical application name used for data directories.
-const AppName = "Anvil"
-
 // Paths holds resolved filesystem locations for Anvil data.
 type Paths struct {
 	DataDir   string
@@ -21,6 +18,8 @@ type Paths struct {
 	Java      string
 	Cache     string
 	Backups   string
+	Run       string // process registry entries
+	Logs      string // persisted server console output
 }
 
 // ResolveDataDir determines the data directory using the precedence:
@@ -53,8 +52,10 @@ func NewPaths(dataDir string) (Paths, error) {
 		Java:      filepath.Join(dataDir, "java"),
 		Cache:     filepath.Join(dataDir, "cache"),
 		Backups:   filepath.Join(dataDir, "backups"),
+		Run:       filepath.Join(dataDir, "run"),
+		Logs:      filepath.Join(dataDir, "logs"),
 	}
-	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
+	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return Paths{}, fmt.Errorf("create data dir %s: %w", d, err)
 		}

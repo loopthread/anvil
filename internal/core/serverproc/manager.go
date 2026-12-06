@@ -13,9 +13,13 @@ import (
 	"time"
 
 	"codeberg.org/loopthread/anvil/internal/core/events"
+	"codeberg.org/loopthread/anvil/internal/core/procreg"
 
 	"github.com/shirou/gopsutil/v4/process"
 )
+
+// maxLogFileSize is the size at which a server log file is rotated on start.
+const maxLogFileSize = 5 << 20
 
 type ProcessInfo struct {
 	InstanceID string
@@ -46,6 +50,9 @@ type managed struct {
 	exited    bool
 	exitCode  int
 	logs      *ringBuffer
+	logPath   string
+	logFile   *os.File
+	logMu     sync.Mutex
 	mu        sync.Mutex
 }
 
@@ -53,17 +60,34 @@ type Manager struct {
 	mu        sync.Mutex
 	processes map[string]*managed
 	events    *events.Bus
+	registry  *procreg.Registry
+	logDir    string
 }
 
-func NewManager(ev *events.Bus) *Manager {
-	return &Manager{processes: map[string]*managed{}, events: ev}
+// NewManager creates a process manager. registry and logDir may be nil/empty,
+// in which case process state is only visible to this process.
+func NewManager(ev *events.Bus, registry *procreg.Registry, logDir string) *Manager {
+	return &Manager{
+		processes: map[string]*managed{},
+		events:    ev,
+		registry:  registry,
+		logDir:    logDir,
+	}
 }
 
 func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if p, ok := m.processes[spec.InstanceID]; ok && !p.exited {
-		return fmt.Errorf("instance %s already running", spec.InstanceID)
+	if p, ok := m.processes[spec.InstanceID]; ok {
+		p.mu.Lock()
+		exited := p.exited
+		p.mu.Unlock()
+		if !exited {
+			return fmt.Errorf("instance %s already running", spec.InstanceID)
+		}
+	}
+	if m.registry != nil && m.registry.IsRunning(spec.InstanceID) {
+		return fmt.Errorf("instance %s is already running in another Anvil process", spec.InstanceID)
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
@@ -100,35 +124,60 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		startedAt: time.Now(),
 		logs:      newRing(2000),
 	}
+	if m.logDir != "" {
+		p.logPath = filepath.Join(m.logDir, safeFile(spec.InstanceID)+".log")
+		if fi, err := os.Stat(p.logPath); err == nil && fi.Size() > maxLogFileSize {
+			_ = os.Rename(p.logPath, p.logPath+".1")
+		}
+		if f, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			p.logFile = f
+		}
+	}
 	m.processes[spec.InstanceID] = p
 
 	if err := cmd.Start(); err != nil {
 		cancel()
+		p.mu.Lock()
 		p.exited = true
+		p.mu.Unlock()
+		p.closeLog()
 		return err
+	}
+
+	// Register the process so other Anvil processes can see and stop it.
+	if m.registry != nil {
+		entry := procreg.Entry{
+			InstanceID: spec.InstanceID,
+			PID:        cmd.Process.Pid,
+			StartedAt:  p.startedAt,
+			PIDStartMS: procreg.PidStartMS(cmd.Process.Pid),
+			LogFile:    p.logPath,
+		}
+		if err := m.registry.Register(entry); err != nil {
+			cancel()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait() // reap the killed child
+			p.mu.Lock()
+			p.exited = true
+			p.mu.Unlock()
+			p.closeLog()
+			return fmt.Errorf("register server process: %w", err)
+		}
 	}
 
 	// stream logs
 	go func() {
-		sc := bufio.NewScanner(io.TeeReader(stdout, p.logs))
+		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
 		for sc.Scan() {
-			line := sc.Text()
-			p.logs.add(line)
-			if m.events != nil {
-				m.events.Publish("instance.log."+spec.InstanceID, line)
-			}
+			m.logLine(p, sc.Text())
 		}
 	}()
 	go func() {
-		sc := bufio.NewScanner(io.TeeReader(stderr, p.logs))
+		sc := bufio.NewScanner(stderr)
 		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
 		for sc.Scan() {
-			line := "[ERR] " + sc.Text()
-			p.logs.add(line)
-			if m.events != nil {
-				m.events.Publish("instance.log."+spec.InstanceID, line)
-			}
+			m.logLine(p, "[ERR] "+sc.Text())
 		}
 	}()
 
@@ -145,12 +194,17 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		} else {
 			p.exitCode = 0
 		}
+		exitCode := p.exitCode
 		p.mu.Unlock()
+		p.closeLog()
+		if m.registry != nil {
+			_ = m.registry.Remove(spec.InstanceID)
+		}
 		if m.events != nil {
-			m.events.Publish("instance.exit."+spec.InstanceID, map[string]any{"code": p.exitCode})
+			m.events.Publish("instance.exit."+spec.InstanceID, map[string]any{"code": exitCode})
 		}
 		// write crash report on abnormal exit
-		if p.exitCode != 0 {
+		if exitCode != 0 {
 			ts := time.Now().UTC().Format("20060102-150405")
 			crashPath := filepath.Join(spec.WorkDir, "crash-"+ts+".log")
 			lines := p.logs.last(200)
@@ -162,7 +216,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 			_ = os.WriteFile(crashPath, []byte(b.String()), 0o644)
 		}
 		// auto restart
-		if spec.AutoRestart && p.exitCode != 0 {
+		if spec.AutoRestart && exitCode != 0 {
 			time.Sleep(5 * time.Second)
 			_ = m.Start(context.Background(), spec)
 		}
@@ -171,43 +225,141 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 	return nil
 }
 
-func (m *Manager) Stop(id string) error {
+func (m *Manager) logLine(p *managed, line string) {
+	p.logs.add(line)
+	p.logMu.Lock()
+	if p.logFile != nil {
+		_, _ = p.logFile.WriteString(line + "\n")
+	}
+	p.logMu.Unlock()
+	if m.events != nil {
+		m.events.Publish("instance.log."+p.spec.InstanceID, line)
+	}
+}
+
+func (p *managed) closeLog() {
+	p.logMu.Lock()
+	defer p.logMu.Unlock()
+	if p.logFile != nil {
+		_ = p.logFile.Close()
+		p.logFile = nil
+	}
+}
+
+// HasLocal reports whether this process owns a live handle for the instance.
+func (m *Manager) HasLocal(id string) bool {
 	m.mu.Lock()
 	p, ok := m.processes[id]
 	m.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("instance %s not running", id)
-	}
-	// try graceful
-	_, _ = p.stdin.Write([]byte("stop\n"))
-	time.Sleep(2 * time.Second)
-	p.cancel()
-	// wait up to 30s
-	for i := 0; i < 30; i++ {
-		p.mu.Lock()
-		exited := p.exited
-		p.mu.Unlock()
-		if exited {
-			return nil
-		}
-		time.Sleep(time.Second)
-	}
-	if p.cmd.Process != nil {
-		p.cmd.Process.Kill()
-	}
-	return nil
-}
-
-func (m *Manager) IsRunning(id string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, ok := m.processes[id]
 	if !ok {
 		return false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return !p.exited
+}
+
+func (m *Manager) Stop(id string) error {
+	m.mu.Lock()
+	p, ok := m.processes[id]
+	m.mu.Unlock()
+	if ok {
+		p.mu.Lock()
+		exited := p.exited
+		p.mu.Unlock()
+		if !exited {
+			return m.stopLocal(p)
+		}
+	}
+	if m.registry != nil {
+		if entry, live := m.registry.Get(id); live {
+			return m.stopExternal(entry)
+		}
+	}
+	return fmt.Errorf("instance %s not running", id)
+}
+
+func (m *Manager) stopLocal(p *managed) error {
+	// Ask the server to shut down cleanly.
+	_, _ = p.stdin.Write([]byte("stop\n"))
+	waitExit := func(seconds int) bool {
+		for i := 0; i < seconds; i++ {
+			time.Sleep(time.Second)
+			p.mu.Lock()
+			done := p.exited
+			p.mu.Unlock()
+			if done {
+				return true
+			}
+		}
+		return false
+	}
+	if waitExit(30) {
+		return nil
+	}
+	// Graceful shutdown timed out: cancel the process context, then wait a bit.
+	p.cancel()
+	if waitExit(5) {
+		return nil
+	}
+	if p.cmd.Process != nil {
+		_ = p.cmd.Process.Kill()
+	}
+	return nil
+}
+
+// stopExternal terminates a server owned by another Anvil process: polite
+// signal first, then a forced kill.
+func (m *Manager) stopExternal(entry procreg.Entry) error {
+	if err := procreg.Terminate(entry.PID); err == nil {
+		if entry.WaitGone(20 * time.Second) {
+			_ = m.registry.Remove(entry.InstanceID)
+			return nil
+		}
+	}
+	if !entry.Alive() {
+		_ = m.registry.Remove(entry.InstanceID)
+		return nil
+	}
+	if err := procreg.Kill(entry.PID); err != nil && entry.Alive() {
+		return fmt.Errorf("could not stop instance %s (pid %d): %w", entry.InstanceID, entry.PID, err)
+	}
+	entry.WaitGone(5 * time.Second)
+	_ = m.registry.Remove(entry.InstanceID)
+	return nil
+}
+
+// WaitStopped waits until the instance is no longer running (locally or in
+// another process).
+func (m *Manager) WaitStopped(id string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !m.IsRunning(id) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func (m *Manager) IsRunning(id string) bool {
+	m.mu.Lock()
+	p, ok := m.processes[id]
+	m.mu.Unlock()
+	if ok {
+		p.mu.Lock()
+		running := !p.exited
+		p.mu.Unlock()
+		if running {
+			return true
+		}
+	}
+	if m.registry != nil {
+		return m.registry.IsRunning(id)
+	}
+	return false
 }
 
 func (m *Manager) SendCommand(id, cmd string) error {
@@ -230,28 +382,52 @@ func (m *Manager) Logs(id string, n int) []string {
 	m.mu.Lock()
 	p, ok := m.processes[id]
 	m.mu.Unlock()
-	if !ok {
+	if ok {
+		return p.logs.last(n)
+	}
+	// Fall back to the persisted log of a process owned elsewhere (or one
+	// that has already exited).
+	path := ""
+	if m.registry != nil {
+		if entry, live := m.registry.Get(id); live && entry.LogFile != "" {
+			path = entry.LogFile
+		}
+	}
+	if path == "" && m.logDir != "" {
+		path = filepath.Join(m.logDir, safeFile(id)+".log")
+	}
+	if path == "" {
 		return nil
 	}
-	return p.logs.last(n)
+	return tailFile(path, n)
 }
 
 func (m *Manager) Status(id string) ProcessInfo {
 	m.mu.Lock()
 	p, ok := m.processes[id]
 	m.mu.Unlock()
-	info := ProcessInfo{InstanceID: id, Running: false}
-	if !ok {
+	if ok {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		info := ProcessInfo{
+			InstanceID: id,
+			Running:    !p.exited,
+			StartedAt:  p.startedAt,
+			ExitCode:   p.exitCode,
+			HasExited:  p.exited,
+		}
+		if p.cmd.Process != nil {
+			info.PID = p.cmd.Process.Pid
+		}
 		return info
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	info.Running = !p.exited
-	info.StartedAt = p.startedAt
-	info.ExitCode = p.exitCode
-	info.HasExited = p.exited
-	if p.cmd.Process != nil {
-		info.PID = p.cmd.Process.Pid
+	info := ProcessInfo{InstanceID: id}
+	if m.registry != nil {
+		if entry, live := m.registry.Get(id); live {
+			info.Running = true
+			info.PID = entry.PID
+			info.StartedAt = entry.StartedAt
+		}
 	}
 	return info
 }
@@ -272,6 +448,54 @@ func (m *Manager) Stats(id string) map[string]any {
 	return out
 }
 
+func safeFile(id string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			return r
+		}
+		return '_'
+	}, id)
+}
+
+// tailFile returns the last n lines of a text file without reading all of it.
+func tailFile(path string, n int) []string {
+	if n <= 0 {
+		n = 200
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.Size() == 0 {
+		return nil
+	}
+	const maxRead = 512 * 1024
+	size := fi.Size()
+	readSize := size
+	if readSize > maxRead {
+		readSize = maxRead
+	}
+	buf := make([]byte, readSize)
+	if _, err := f.ReadAt(buf, size-readSize); err != nil && err != io.EOF {
+		return nil
+	}
+	text := strings.TrimRight(string(buf), "\n")
+	if text == "" {
+		return nil
+	}
+	lines := strings.Split(text, "\n")
+	if readSize < size && len(lines) > 1 {
+		// The first line is likely cut off mid-way; drop it.
+		lines = lines[1:]
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines
+}
+
 // ringBuffer stores last N lines.
 type ringBuffer struct {
 	mu    sync.Mutex
@@ -288,11 +512,6 @@ func (r *ringBuffer) add(line string) {
 	if len(r.lines) > r.cap {
 		r.lines = r.lines[len(r.lines)-r.cap:]
 	}
-}
-
-func (r *ringBuffer) Write(p []byte) (int, error) {
-	r.add(string(p))
-	return len(p), nil
 }
 
 func (r *ringBuffer) last(n int) []string {

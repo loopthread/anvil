@@ -1,0 +1,217 @@
+// Package procreg keeps a small on-disk registry of running server processes
+// so separate Anvil processes (CLI and GUI) can see, attach to and stop each
+// other's servers.
+package procreg
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/shirou/gopsutil/v4/process"
+)
+
+// Entry describes one running server process.
+type Entry struct {
+	InstanceID string    `json:"instance_id"`
+	PID        int       `json:"pid"`
+	StartedAt  time.Time `json:"started_at"`
+	// PIDStartMS is the process creation time in Unix milliseconds. It guards
+	// against PID reuse after a crash left a stale entry behind.
+	PIDStartMS int64  `json:"pid_start_ms,omitempty"`
+	LogFile    string `json:"log_file,omitempty"`
+}
+
+// Registry stores one JSON file per running instance under Dir.
+type Registry struct {
+	Dir string
+	mu  sync.Mutex
+}
+
+func New(dir string) *Registry { return &Registry{Dir: dir} }
+
+func safeName(id string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			return r
+		}
+		return '_'
+	}, id)
+}
+
+func (r *Registry) path(instanceID string) string {
+	return filepath.Join(r.Dir, safeName(instanceID)+".json")
+}
+
+// PidStartMS returns a process's creation time in Unix milliseconds, or 0 when
+// it cannot be determined.
+func PidStartMS(pid int) int64 {
+	pr, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return 0
+	}
+	created, err := pr.CreateTime()
+	if err != nil {
+		return 0
+	}
+	return created
+}
+
+// Alive reports whether the process described by the entry still runs. When a
+// start time was recorded it must match the current process, so a recycled PID
+// is not mistaken for the old server.
+func (e Entry) Alive() bool {
+	if e.PID <= 0 {
+		return false
+	}
+	pr, err := process.NewProcess(int32(e.PID))
+	if err != nil {
+		return false
+	}
+	running, err := pr.IsRunning()
+	if err != nil || !running {
+		return false
+	}
+	// A terminated child that its parent has not reaped yet is a zombie, not
+	// a running server.
+	if status, err := pr.Status(); err == nil {
+		for _, s := range status {
+			if s == process.Zombie {
+				return false
+			}
+		}
+	}
+	if e.PIDStartMS > 0 {
+		if created, err := pr.CreateTime(); err == nil {
+			diff := created - e.PIDStartMS
+			if diff < -2000 || diff > 2000 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Register records a running process, replacing any previous entry.
+func (r *Registry) Register(e Entry) error {
+	if e.InstanceID == "" || e.PID <= 0 {
+		return fmt.Errorf("invalid process entry")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(e, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := r.path(e.InstanceID)
+	tmp, err := os.CreateTemp(r.Dir, ".procreg-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	// Windows cannot rename over an existing file.
+	_ = os.Remove(path)
+	return os.Rename(tmpName, path)
+}
+
+// Remove deletes an instance's registry entry.
+func (r *Registry) Remove(instanceID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	err := os.Remove(r.path(instanceID))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
+
+// Get returns the live entry for an instance. Stale or corrupt entries are
+// deleted and reported as absent.
+func (r *Registry) Get(instanceID string) (Entry, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	path := r.path(instanceID)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Entry{}, false
+	}
+	var e Entry
+	if err := json.Unmarshal(data, &e); err != nil || e.InstanceID != instanceID || !e.Alive() {
+		_ = os.Remove(path)
+		return Entry{}, false
+	}
+	return e, true
+}
+
+// List returns every live entry, cleaning up stale files along the way.
+func (r *Registry) List() []Entry {
+	entries, err := os.ReadDir(r.Dir)
+	if err != nil {
+		return nil
+	}
+	var out []Entry
+	for _, de := range entries {
+		name := de.Name()
+		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasPrefix(name, ".") {
+			continue
+		}
+		if e, ok := r.Get(strings.TrimSuffix(name, ".json")); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// IsRunning reports whether an instance has a live registered process.
+func (r *Registry) IsRunning(instanceID string) bool {
+	_, ok := r.Get(instanceID)
+	return ok
+}
+
+// WaitGone polls until the entry is no longer alive or the timeout expires.
+func (e Entry) WaitGone(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !e.Alive() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// Terminate asks a process to shut down (SIGTERM on Unix, TerminateProcess on
+// Windows).
+func Terminate(pid int) error {
+	pr, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return err
+	}
+	return pr.Terminate()
+}
+
+// Kill forcibly ends a process.
+func Kill(pid int) error {
+	pr, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return err
+	}
+	return pr.Kill()
+}
