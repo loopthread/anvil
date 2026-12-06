@@ -28,7 +28,7 @@ Still open (see §9).
 ### Goals
 - One codebase, shared core: GUI (Wails) and CLI never diverge.
 - Reproducible, isolated instances (own dir, own config, own Java).
-- First-class modpacks: search, import, update, sync, export across CurseForge, Modrinth, FTB, Technic, ATLauncher.
+- First-class modpacks: search, import, update, sync, export across CurseForge and Modrinth.
 - Zero host Java dependency: Anvil downloads/manages Temurin.
 - Cross-platform: Windows/Linux (amd64), macOS (arm64).
 
@@ -84,10 +84,7 @@ anvil/
 │   │   ├── modpack/               # provider interface + install/update/sync/export
 │   │   ├── providers/
 │   │   │   ├── curseforge/
-│   │   │   ├── modrinth/
-│   │   │   ├── ftb/
-│   │   │   ├── technic/
-│   │   │   └── atlauncher/
+│   │   │   └── modrinth/
 │   │   ├── download/              # HTTP downloader, cache, checksums
 │   │   └── events/                # pub/sub for progress/logs
 │   ├── cli/commands/              # cobra commands
@@ -208,13 +205,12 @@ type Modpack struct {
 - Progress events + UI.
 - Deliverable: search→install→run a Modrinth/CurseForge pack.
 
-### M3 — FTB, Technic, ATLauncher + ops (12–16 weeks)
-- FTB/Technic/ATLauncher providers.
+### M3 — Operations & polish (12–16 weeks)
 - RCON command palette, player management, whitelist/ops.
 - Backups (world zip, scheduled), restore.
 - Log search/filter, crash reports.
 - Multi-instance dashboard.
-- Deliverable: feature parity across all five providers.
+- Deliverable: production-ready ops tooling for the two supported providers.
 
 ### M4 — Polish & release (17–20 weeks)
 - Auto-update (app + Java + loaders).
