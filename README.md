@@ -10,6 +10,8 @@ Manages vanilla server jars, Java runtimes (Eclipse Temurin), and mod packs (Cur
 - One codebase, shared core: GUI (Wails) and CLI never diverge.
 - Reproducible, isolated server instances (own directory, own config, own Java).
 - Modpacks: search, import, update, sync, export.
+- Backups: world zip backups, restore, scheduled backups.
+- RCON: command palette, player management (kick/ban/op/whitelist).
 - Zero host Java dependency: Anvil downloads and manages its own Temurin runtimes.
 - Cross-platform: Windows/Linux (amd64), macOS (arm64).
 
