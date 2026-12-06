@@ -7,7 +7,7 @@ Module path: `codeberg.org/loopthread/anvil`.
 
 ## Commands
 
-- Build desktop binary: `go build .`
+- Build desktop binary: `go build .` (embeds `frontend/dist`, so build the frontend first)
 - Build headless/server binary: `go build -tags server -o anvil-server .`
 - Frontend (from `frontend/`): `pnpm build` (runs `vue-tsc` then Vite)
 - Dev GUI: `task dev` (Wails) or `wails3 dev -config ./build/config.yml`
@@ -23,12 +23,23 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - Desktop vs server entrypoints are split by build tag in `gui_run.go` (`!server`) and `gui_run_server.go` (`server`).
 - GUI services are registered in `gui_run.go`; add new services there.
 - Global runtime state lives in `internal/state` (`state.Init`).
+- `internal/core/procreg` is the on-disk process registry; `serverproc.Manager` owns process state and uses it so CLI and GUI processes can share running servers.
+- `internal/core/safepath` guards archive extraction; use `safepath.Join` for any zip/tar entry name.
 
 ## Data and persistence
 
 - Data dir resolves via `--data-dir`, then `ANVIL_DATA_DIR`, then OS default.
+- Layout (`config.Paths`): `anvil.db`, `instances/`, `java/`, `cache/`, `backups/`, `run/` (process registry), `logs/` (persisted server output).
 - SQLite uses `modernc.org/sqlite` (pure Go). Schema migrations are in `internal/core/store/store.go`; add backward-compatible columns with `ALTER TABLE ... ADD COLUMN` (errors ignored).
 - Instance config is also written as TOML (`instance.toml`).
+- `WriteServerProperties` merges Anvil-managed keys (`server-port`, RCON settings, `motd`) into an existing `server.properties`; it must never overwrite the whole file.
+
+## Minecraft versions and Java
+
+- Minecraft versions come from Mojang's version manifest (`internal/core/instance/versions.go`). The GUI lists releases through `InstanceService.MCVersions`.
+- Since 2026 Minecraft uses year-based versions (`26.1`, `26.3`, …); `26.x` requires Java 25.
+- Prefer `instance.ResolveRequiredJava(ctx, mc)` (Mojang metadata) over the `RequiredJava(mc)` heuristic, which is only a fallback when the network is unavailable.
+- Do not add loaders without a real installer in `instance.InstallServer`; only vanilla, Fabric and Forge are supported.
 
 ## Modpacks
 
@@ -36,6 +47,11 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - CurseForge requires `CURSEFORGE_API_KEY` (env var); empty key means search/install fail at runtime.
 - Modrinth needs no key.
 - Provider is inferred at runtime by probing `GetVersions`; there is no stored provider field.
+
+## Frontend
+
+- `frontend/src/App.vue` is the shell (sidebar + view routing); screens live in `frontend/src/views/`, reusable pieces in `frontend/src/components/`, shared state/helpers in `frontend/src/lib/`, and design tokens in `frontend/src/styles.css`.
+- `frontend/src/lib/store.ts` holds the shared instance store (status polling, Minecraft version list); use it instead of duplicating state.
 
 ## Generated code
 
@@ -53,4 +69,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - Instance creation skips server install when `SkipServerInstall` is true (used by modpack install).
 - Java runtimes are discovered from disk under `<data>/java/temurin/`; `java.Manager.List()` scans that tree.
 - RCON password/port come from the instance record; RCON auth expects a single response packet.
-- Modpack install uses `instance.RequiredJava` and installs the server base before applying the modpack.
+- Process state is not only in memory: `serverproc` consults `procreg` under `<data>/run`. A server started by another process (or a crashed GUI/CLI) is still visible, stoppable and loggable.
+- `anvil instance start` runs in the foreground and blocks until the server stops; `anvil instance stop` from another terminal stops it.
+- Server output is persisted to `<data>/logs/<id>.log`; `Logs` falls back to tailing that file when no local process handle exists.
+- `anvil gui` launches the desktop app: `main.go` intercepts a leading `gui` argument before Cobra sees it.

@@ -2,39 +2,101 @@
 
 A Prism Launcher-style manager for the **server** side of Minecraft.
 
-Written in **Go**, with a **Wails v3** desktop GUI and a **headless CLI** for servers.
-Manages vanilla server jars, Java runtimes (Eclipse Temurin), and mod packs (CurseForge, Modrinth).
+A shared Go core with a **Wails v3** desktop GUI and a **headless CLI** (Cobra).
+Manages vanilla, Fabric and Forge servers, Eclipse Temurin Java runtimes, and
+modpacks from CurseForge and Modrinth.
 
 ## Features
 
-- One codebase, shared core: GUI (Wails) and CLI never diverge.
-- Reproducible, isolated server instances (own directory, own config, own Java).
-- Modpacks: search, import, update, sync, export.
-- Backups: world zip backups, restore, scheduled backups.
-- RCON: command palette, player management (kick/ban/op/whitelist).
-- Zero host Java dependency: Anvil downloads and manages its own Temurin runtimes.
-- Cross-platform: Windows/Linux (amd64), macOS (arm64).
+- **One core**: the GUI and CLI are thin adapters over the same `internal/core` code.
+- **Isolated instances**: each server has its own directory, config, port and Java runtime.
+- **Loaders**: vanilla, Fabric and Forge (installed through their official installers).
+- **No host Java needed**: Anvil downloads and manages its own Temurin runtimes
+  (Java 8, 17, 21 and 25 as required).
+- **Current Minecraft versions**: the version list and required Java come from
+  Mojang's version manifest, so new releases (including the year-based `26.x`
+  line) appear automatically.
+- **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`,
+  CurseForge zip).
+- **Backups**: world zips, restore, and per-instance scheduled backups.
+- **RCON**: command palette, player management (kick/ban/op/whitelist), broadcasts.
+- **Logs**: live console with search and level filtering, persisted to disk,
+  crash report viewer.
+- **Multi-process safe**: the CLI and the GUI can see, attach to and stop each
+  other's running servers through an on-disk PID registry.
+- **Cross-platform**: Windows/Linux (amd64), macOS (arm64).
 
 ## Quick start
 
 ```sh
 # CLI
 anvil instance list
-anvil java install --major 21
-anvil instance create --name myserver --mc 1.21.1 --loader vanilla --port 25565
-anvil instance start myserver
+anvil java install --major 25
+anvil instance create --name myserver --mc 26.3 --loader vanilla --port 25565
+anvil instance start myserver        # foreground; Ctrl+C stops the server
+
+# In another terminal: stop the same server
+anvil instance stop myserver
 
 # GUI
-anvil
+anvil        # desktop app
+anvil gui    # same, explicit
 ```
+
+## CLI overview
+
+```
+anvil [--data-dir PATH] version
+anvil instance list
+anvil instance create --name N --mc V [--loader vanilla|fabric|forge]
+                      [--loader-version V] [--port N] [--memory MB]
+anvil instance start|stop|restart|delete ID
+anvil instance send ID "command"
+anvil instance logs ID
+anvil instance console ID
+anvil instance backups ID
+anvil instance backup ID
+anvil instance restore ID [--file BACKUP.zip]
+anvil instance players ID
+anvil instance rcon ID "command"
+anvil instance crashlogs ID
+anvil java list
+anvil java install [--major 8|17|21|25]
+anvil java remove ID
+anvil modpack search QUERY [--provider modrinth|curseforge] [--mc V] [--loader L] [--limit N]
+anvil modpack versions PROJECT-ID [--provider ...] [--mc V] [--loader L]
+anvil modpack install PROVIDER PROJECT-ID VERSION-ID [--name N] [--port N] [--memory MB]
+anvil modpack update INSTANCE-ID
+anvil modpack sync INSTANCE-ID
+anvil modpack export INSTANCE-ID [--format modrinth|curseforge] [--out PATH]
+```
+
+CurseForge commands require a `CURSEFORGE_API_KEY` environment variable;
+Modrinth works without a key.
+
+## GUI
+
+The desktop app mirrors the CLI, organized in four sections:
+
+- **Dashboard** — instance cards with live status, uptime, CPU and RAM, plus start/stop/restart.
+- **Instances** — create instances; console (search, level filter, pause, autoscroll,
+  command history); players (online list, kick/ban/op/whitelist, whitelist on/off/list);
+  RCON transcript with quick commands and broadcasts; backups, scheduled backups,
+  restore, and crash reports.
+- **Modpacks** — search Modrinth/CurseForge, pick a version, install as a new
+  instance, then update/sync/export installed packs.
+- **Java** — list, install and remove the Temurin runtimes Anvil uses.
 
 ## Build
 
 ```sh
+# Frontend first: the desktop binary embeds frontend/dist.
+cd frontend && pnpm install && pnpm build && cd ..
+
 # Desktop (GUI + CLI)
 go build .
 
-# Headless server binary
+# Headless server binary (CLI only, no GUI dependencies)
 go build -tags server -o anvil-server .
 ```
 
@@ -48,6 +110,23 @@ task build:server
 ## Data directory
 
 Defaults to the OS user data directory. Override with `--data-dir` or `ANVIL_DATA_DIR`.
+
+```
+<data>/
+  anvil.db              # SQLite index (instances, mods, java, modpacks)
+  instances/<id>/       # instance.toml + server/ (the Minecraft server root)
+  java/temurin/         # managed Java runtimes
+  backups/<id>/         # world backup zips
+  cache/                # downloads and modpack exports
+  run/<id>.json         # live process registry (PID, log path)
+  logs/<id>.log         # persisted server console output
+```
+
+## Testing
+
+```sh
+go test ./...
+```
 
 ## License
 
