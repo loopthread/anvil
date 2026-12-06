@@ -16,7 +16,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/java"
 )
 
-func installServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, ev *events.Bus) error {
+func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, ev *events.Bus) error {
 	switch loader {
 	case LoaderVanilla:
 		return installVanilla(ctx, serverDir, mcVersion, ev)
@@ -117,7 +117,7 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 	return nil
 }
 
-func latestFabricLoader(mcVersion string) (string, error) {
+func LatestFabricLoader(mcVersion string) (string, error) {
 	resp, err := http.Get("https://meta.fabricmc.net/v2/versions/loader/" + mcVersion)
 	if err != nil {
 		return "", err
@@ -250,7 +250,7 @@ func runtimeScript(serverDir string) string {
 	return ""
 }
 
-func writeServerProperties(serverDir string, in Instance) error {
+func WriteServerProperties(serverDir string, in Instance) error {
 	content := fmt.Sprintf(`server-port=%d
 rcon.port=%d
 rcon.password=%s
@@ -263,7 +263,7 @@ motd=%s
 	return os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644)
 }
 
-func writeInstanceToml(path string, in Instance) error {
+func WriteInstanceToml(path string, in Instance) error {
 	// use simple TOML via pelletier? We'll write manually minimal.
 	content := fmt.Sprintf(`id = "%s"
 name = "%s"

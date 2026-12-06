@@ -23,6 +23,7 @@ func init() {
 	rootCmd.AddCommand(versionCmd)
 	rootCmd.AddCommand(commands.InstanceCmd)
 	rootCmd.AddCommand(commands.JavaCmd)
+	rootCmd.AddCommand(commands.ModpackCmd)
 }
 
 func Execute() error {

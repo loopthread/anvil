@@ -9,6 +9,9 @@ export interface CreateRequest {
     "Port": number;
     "MemoryMB": number;
     "AutoRestart": boolean;
+    "SkipServerInstall": boolean;
+    "ModpackID": string;
+    "ModpackVersion": string;
 }
 
 /**
@@ -25,6 +28,8 @@ export interface Instance {
     "RCONPort": number;
     "RCONPassword": string;
     "MemoryMB": number;
+    "ModpackID": string;
+    "ModpackVersion": string;
     "CreatedAt": string;
     "UpdatedAt": string;
 }

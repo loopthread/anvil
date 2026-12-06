@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"os"
 
 	_ "modernc.org/sqlite"
 )
@@ -40,8 +39,22 @@ CREATE TABLE IF NOT EXISTS instances (
 	rcon_port INTEGER NOT NULL DEFAULT 25575,
 	rcon_password TEXT NOT NULL DEFAULT '',
 	memory_mb INTEGER NOT NULL DEFAULT 2048,
+	modpack_id TEXT NOT NULL DEFAULT '',
+	modpack_version TEXT NOT NULL DEFAULT '',
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS installed_mods (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	instance_id TEXT NOT NULL,
+	provider TEXT NOT NULL,
+	project_id TEXT NOT NULL,
+	file_id TEXT NOT NULL,
+	file_name TEXT NOT NULL,
+	sha1 TEXT NOT NULL DEFAULT '',
+	sha512 TEXT NOT NULL DEFAULT '',
+	size INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS java_runtimes (
 	id TEXT PRIMARY KEY,
@@ -70,7 +83,12 @@ CREATE TABLE IF NOT EXISTS download_cache (
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
-	// Ensure parent dir exists is caller's job; but guard against empty db file issues.
-	_ = os.ModePerm
+	// Backward-compatible column additions.
+	for _, stmt := range []string{
+		"ALTER TABLE instances ADD COLUMN modpack_id TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE instances ADD COLUMN modpack_version TEXT NOT NULL DEFAULT ''",
+	} {
+		_, _ = db.Exec(stmt)
+	}
 	return nil
 }

@@ -24,6 +24,7 @@ func runGUI() {
 		Description: "Minecraft server manager",
 		Services: []application.Service{
 			application.NewService(&services.InstanceService{}),
+			application.NewService(&services.ModpackService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

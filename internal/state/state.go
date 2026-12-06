@@ -2,12 +2,17 @@ package state
 
 import (
 	"database/sql"
+	"os"
 
 	"codeberg.org/loopthread/anvil/internal/core/config"
 	"codeberg.org/loopthread/anvil/internal/core/events"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/java"
+	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/providers/curseforge"
+	"codeberg.org/loopthread/anvil/internal/core/providers/modrinth"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
+	"codeberg.org/loopthread/anvil/internal/core/store"
 )
 
 var (
@@ -18,4 +23,37 @@ var (
 	Java    *java.Manager
 	Proc    *serverproc.Manager
 	Inst    *instance.Manager
+	Modpack *modpack.Manager
 )
+
+func Init(dataDir string) error {
+	dir, err := config.ResolveDataDir(dataDir)
+	if err != nil {
+		return err
+	}
+	paths, err := config.NewPaths(dir)
+	if err != nil {
+		return err
+	}
+	Paths = paths
+	db, err := store.Open(paths.DB)
+	if err != nil {
+		return err
+	}
+	DB = db
+	ev := events.New()
+	Events = ev
+	jm := java.NewManager(paths, ev)
+	Java = jm
+	pm := serverproc.NewManager(ev)
+	Proc = pm
+	im := instance.NewManager(paths, db, jm, pm, ev)
+	Inst = im
+	apiKey := os.Getenv("CURSEFORGE_API_KEY")
+	providers := map[modpack.ProviderKind]modpack.Provider{
+		modpack.ProviderModrinth:   modrinth.New(ev),
+		modpack.ProviderCurseForge: curseforge.New(ev, apiKey),
+	}
+	Modpack = modpack.NewManager(paths, db, im, providers, ev)
+	return nil
+}

@@ -19,13 +19,16 @@ import (
 )
 
 type CreateRequest struct {
-	Name          string
-	MCVersion     string
-	Loader        LoaderKind
-	LoaderVersion string
-	Port          int
-	MemoryMB      int
-	AutoRestart   bool
+	Name              string
+	MCVersion         string
+	Loader            LoaderKind
+	LoaderVersion     string
+	Port              int
+	MemoryMB          int
+	AutoRestart       bool
+	SkipServerInstall bool
+	ModpackID         string
+	ModpackVersion    string
 }
 
 type Manager struct {
@@ -113,7 +116,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 	switch req.Loader {
 	case LoaderFabric:
 		if lv == "" {
-			lv, err = latestFabricLoader(req.MCVersion)
+			lv, err = LatestFabricLoader(req.MCVersion)
 			if err != nil {
 				return Instance{}, err
 			}
@@ -127,31 +130,35 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 		}
 	}
 
-	if err := installServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, m.Events); err != nil {
-		return Instance{}, fmt.Errorf("install server: %w", err)
+	if !req.SkipServerInstall {
+		if err := InstallServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, m.Events); err != nil {
+			return Instance{}, fmt.Errorf("install server: %w", err)
+		}
 	}
 
 	rconPass := randomString(16)
 	in := Instance{
-		ID:            id,
-		Name:          req.Name,
-		MCVersion:     req.MCVersion,
-		Loader:        req.Loader,
-		LoaderVersion: lv,
-		JavaID:        rt.ID,
-		Port:          req.Port,
-		RCONPort:      req.Port + 10, // simple
-		RCONPassword:  rconPass,
-		MemoryMB:      req.MemoryMB,
-		CreatedAt:     time.Now().UTC(),
-		UpdatedAt:     time.Now().UTC(),
+		ID:             id,
+		Name:           req.Name,
+		MCVersion:      req.MCVersion,
+		Loader:         req.Loader,
+		LoaderVersion:  lv,
+		JavaID:         rt.ID,
+		Port:           req.Port,
+		RCONPort:       req.Port + 10, // simple
+		RCONPassword:   rconPass,
+		MemoryMB:       req.MemoryMB,
+		ModpackID:      req.ModpackID,
+		ModpackVersion: req.ModpackVersion,
+		CreatedAt:      time.Now().UTC(),
+		UpdatedAt:      time.Now().UTC(),
 	}
 	if err := m.Repo().Create(in); err != nil {
 		return Instance{}, err
 	}
 	// write server.properties
-	_ = writeServerProperties(serverDir, in)
-	_ = writeInstanceToml(filepath.Join(instDir, "instance.toml"), in)
+	_ = WriteServerProperties(serverDir, in)
+	_ = WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in)
 	in.Paths = m.Paths
 	return in, nil
 }
