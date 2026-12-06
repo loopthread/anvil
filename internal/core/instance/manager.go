@@ -164,7 +164,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, erro
 		LoaderVersion:  lv,
 		JavaID:         rt.ID,
 		Port:           req.Port,
-		RCONPort:       req.Port + 10, // simple
+		RCONPort:       req.Port + 10, // RCON conventionally sits 10 above the game port (25565 -> 25575)
 		RCONPassword:   rconPass,
 		MemoryMB:       req.MemoryMB,
 		ModpackID:      req.ModpackID,
@@ -267,6 +267,9 @@ func (m *Manager) SendCommand(id, cmd string) error {
 }
 
 func (m *Manager) Logs(id string, n int) []string { return m.Proc.Logs(id, n) }
+
+// LogFilePath returns the persisted console log for an instance, if any.
+func (m *Manager) LogFilePath(id string) string { return m.Proc.LogFilePath(id) }
 
 func (m *Manager) Status(id string) serverproc.ProcessInfo { return m.Proc.Status(id) }
 

@@ -81,7 +81,7 @@ func (m *Manager) Remove(id string) error {
 }
 
 func (m *Manager) List() ([]Runtime, error) {
-	// Runtimes are discovered from disk + DB; for M1 we scan the java dir.
+	// Runtimes are discovered on disk under <data>/java/temurin.
 	var out []Runtime
 	root := filepath.Join(m.Paths.Java, "temurin")
 	entries, err := os.ReadDir(root)

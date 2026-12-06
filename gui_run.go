@@ -40,7 +40,7 @@ func runGUI() {
 		Title:            "Anvil",
 		Width:            1200,
 		Height:           780,
-		BackgroundColour: application.NewRGB(6, 7, 15),
+		BackgroundColour: application.NewRGB(10, 12, 17),
 		URL:              "/",
 	})
 

@@ -147,7 +147,7 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (Version, bool,
 	if in.ModpackID == "" {
 		return Version{}, false, fmt.Errorf("instance has no modpack")
 	}
-	// infer provider? We don't store provider. For M2, try modrinth then curseforge.
+	// infer the provider: we don't store one, so probe each provider for this project
 	var p Provider
 	for _, candidate := range m.Providers {
 		// check if version exists
@@ -271,7 +271,11 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	if outPath == "" {
-		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+"."+format)
+		ext := "zip"
+		if format == "modrinth" {
+			ext = "mrpack"
+		}
+		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+"."+ext)
 	}
 	os.MkdirAll(filepath.Dir(outPath), 0o755)
 	f, err := os.Create(outPath)

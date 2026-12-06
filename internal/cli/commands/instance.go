@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -108,6 +109,8 @@ var instanceStartCmd = &cobra.Command{
 			return err
 		}
 		fmt.Println("Started", id, "(Ctrl+C to stop)")
+		done := make(chan struct{})
+		go followLogs(id, done)
 		// signal handling
 		sigCh := make(chan os.Signal, 1)
 		signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -116,17 +119,11 @@ var instanceStartCmd = &cobra.Command{
 			fmt.Println("\nStopping...")
 			_ = state.Inst.Stop(id)
 		}()
-		seen := 0
 		for state.Inst.Status(id).Running {
-			logs := state.Inst.Logs(id, 10000)
-			if len(logs) > seen {
-				for i := seen; i < len(logs); i++ {
-					fmt.Println(logs[i])
-				}
-				seen = len(logs)
-			}
 			time.Sleep(500 * time.Millisecond)
 		}
+		time.Sleep(600 * time.Millisecond) // let the follower print the final lines
+		close(done)
 		fmt.Println("Instance stopped.")
 		return nil
 	},
@@ -313,29 +310,9 @@ var instanceConsoleCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id := args[0]
-		// tail logs
+		// Tail the persisted log; commands go through RCON/stdin below.
 		done := make(chan struct{})
-		go func() {
-			// simple poll
-			seen := 0
-			for {
-				select {
-				case <-done:
-					return
-				default:
-				}
-				logs := state.Inst.Logs(id, 1000)
-				if len(logs) > seen {
-					for i := seen; i < len(logs); i++ {
-						fmt.Println(logs[i])
-					}
-					seen = len(logs)
-				}
-				// read stdin
-				// handled below
-				time.Sleep(500 * time.Millisecond)
-			}
-		}()
+		go followLogs(id, done)
 		// read stdin lines
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
@@ -344,9 +321,55 @@ var instanceConsoleCmd = &cobra.Command{
 				close(done)
 				return nil
 			}
-			_ = state.Inst.SendCommand(id, line)
+			if err := state.Inst.SendCommand(id, line); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+			}
 		}
 		close(done)
 		return nil
 	},
+}
+
+// followLogs prints the recent log tail, then streams new lines from the
+// persisted server log until done is closed. Tailing by byte offset keeps
+// working past the in-memory ring buffer's limit and across processes.
+func followLogs(id string, done <-chan struct{}) {
+	for _, l := range state.Inst.Logs(id, 50) {
+		fmt.Println(l)
+	}
+	path := state.Inst.LogFilePath(id)
+	var offset int64
+	if path != "" {
+		if fi, err := os.Stat(path); err == nil {
+			offset = fi.Size()
+		}
+	}
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		if path != "" {
+			if n, err := copyLogFrom(path, offset); err == nil {
+				offset = n
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// copyLogFrom writes the file contents after offset to stdout and returns the
+// new offset.
+func copyLogFrom(path string, offset int64) (int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return offset, err
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return offset, err
+	}
+	n, err := io.Copy(os.Stdout, f)
+	return offset + n, err
 }

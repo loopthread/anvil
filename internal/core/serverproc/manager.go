@@ -378,6 +378,19 @@ func (m *Manager) SendCommand(id, cmd string) error {
 	return err
 }
 
+// LogFilePath returns the persisted console log for an instance, if any.
+func (m *Manager) LogFilePath(id string) string {
+	if m.registry != nil {
+		if entry, live := m.registry.Get(id); live && entry.LogFile != "" {
+			return entry.LogFile
+		}
+	}
+	if m.logDir != "" {
+		return filepath.Join(m.logDir, safeFile(id)+".log")
+	}
+	return ""
+}
+
 func (m *Manager) Logs(id string, n int) []string {
 	m.mu.Lock()
 	p, ok := m.processes[id]
@@ -387,15 +400,7 @@ func (m *Manager) Logs(id string, n int) []string {
 	}
 	// Fall back to the persisted log of a process owned elsewhere (or one
 	// that has already exited).
-	path := ""
-	if m.registry != nil {
-		if entry, live := m.registry.Get(id); live && entry.LogFile != "" {
-			path = entry.LogFile
-		}
-	}
-	if path == "" && m.logDir != "" {
-		path = filepath.Join(m.logDir, safeFile(id)+".log")
-	}
+	path := m.LogFilePath(id)
 	if path == "" {
 		return nil
 	}
