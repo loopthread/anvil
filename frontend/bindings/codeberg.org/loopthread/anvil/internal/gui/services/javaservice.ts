@@ -28,7 +28,8 @@ export function Remove(id: string): $CancellablePromise<void> {
 
 /**
  * Update replaces an installed runtime with the latest Temurin patch release.
+ * The boolean reports whether a newer release was actually installed.
  */
-export function Update(major: number): $CancellablePromise<java$0.Runtime> {
+export function Update(major: number): $CancellablePromise<[java$0.Runtime, boolean]> {
     return $Call.ByID(906169979, major);
 }

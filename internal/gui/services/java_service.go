@@ -20,9 +20,10 @@ func (s *JavaService) Install(major int) (java.Runtime, error) {
 }
 
 // Update replaces an installed runtime with the latest Temurin patch release.
-func (s *JavaService) Update(major int) (java.Runtime, error) {
+// The boolean reports whether a newer release was actually installed.
+func (s *JavaService) Update(major int) (java.Runtime, bool, error) {
 	if err := runtimeInUse(java.SlotID(major)); err != nil {
-		return java.Runtime{}, err
+		return java.Runtime{}, false, err
 	}
 	return state.Java.Update(context.Background(), major)
 }

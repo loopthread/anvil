@@ -4,8 +4,12 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"codeberg.org/loopthread/anvil/internal/core/config"
@@ -172,5 +176,95 @@ func TestInstallArchiveReplacesSlot(t *testing.T) {
 func TestSlotID(t *testing.T) {
 	if got := SlotID(21); got != "temurin-21" {
 		t.Fatalf("SlotID(21) = %q", got)
+	}
+}
+
+func TestCleanVersion(t *testing.T) {
+	cases := map[string]string{
+		"jdk-21.0.13.1+2": "21.0.13.1+2",
+		"jdk8u462-b08":    "8u462-b08",
+		"21.0.1":          "21.0.1",
+	}
+	for in, want := range cases {
+		if got := cleanVersion(in); got != want {
+			t.Errorf("cleanVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// fakeAdoptium serves one release. When archive is empty it only answers the
+// metadata request and fails any download.
+func fakeAdoptium(t *testing.T, releaseName, archive string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "feature_releases") {
+			link := "http://" + r.Host + "/runtime.tar.gz"
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"release_name": releaseName,
+				"binaries": []map[string]any{{
+					"package": map[string]any{"link": link, "checksum": "", "name": "runtime.tar.gz"},
+				}},
+			}})
+			return
+		}
+		if archive == "" {
+			http.Error(w, "unexpected download", http.StatusInternalServerError)
+			return
+		}
+		http.ServeFile(w, r, archive)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestUpdateSkipsWhenCurrent(t *testing.T) {
+	m := testManager(t)
+	m.Paths.Cache = t.TempDir()
+	installed := makeRuntimeArchive(t, "jdk-21.0.1-jre", map[string]string{"bin/" + binaryName(): "java"})
+	if _, err := m.installArchive(context.Background(), installed, 21, "21.0.1", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	// No archive is served: the update must not try to download anything.
+	m.apiBase = fakeAdoptium(t, "jdk-21.0.1", "").URL
+	rt, updated, err := m.Update(context.Background(), 21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated {
+		t.Fatal("update reported a change for the same release")
+	}
+	if rt.Version != "21.0.1" || rt.Major != 21 {
+		t.Fatalf("unexpected runtime: %+v", rt)
+	}
+}
+
+func TestUpdateInstallsNewerRelease(t *testing.T) {
+	m := testManager(t)
+	m.Paths.Cache = t.TempDir()
+	installed := makeRuntimeArchive(t, "jdk-21.0.1-jre", map[string]string{
+		"bin/" + binaryName(): "java",
+		"lib/hello.txt":       "one",
+	})
+	if _, err := m.installArchive(context.Background(), installed, 21, "21.0.1", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	newer := makeRuntimeArchive(t, "jdk-21.0.2-jre", map[string]string{
+		"bin/" + binaryName(): "java",
+		"lib/hello.txt":       "two",
+	})
+	m.apiBase = fakeAdoptium(t, "jdk-21.0.2", newer).URL
+	rt, updated, err := m.Update(context.Background(), 21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated {
+		t.Fatal("update did not report a change")
+	}
+	if rt.Version != "21.0.2" {
+		t.Fatalf("version = %q, want 21.0.2", rt.Version)
+	}
+	b, err := os.ReadFile(filepath.Join(rt.Path, "lib", "hello.txt"))
+	if err != nil || string(b) != "two" {
+		t.Fatalf("lib content = %q, %v", b, err)
 	}
 }

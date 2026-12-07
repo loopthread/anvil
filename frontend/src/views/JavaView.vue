@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { JavaService, errorMessage } from "../lib/api";
 import type { JavaRuntime } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
@@ -16,6 +16,9 @@ const updating = ref("");
 const error = ref("");
 
 const majors = [8, 11, 17, 21, 25];
+
+const installedMajors = computed(() => new Set(runtimes.value.map((r) => r.Major)));
+const selectedInstalled = computed(() => installedMajors.value.has(major.value));
 
 async function load() {
   loading.value = true;
@@ -68,8 +71,12 @@ async function remove(rt: JavaRuntime) {
 async function update(rt: JavaRuntime) {
   updating.value = rt.ID;
   try {
-    const updated = await JavaService.Update(rt.Major);
-    toast(`Java ${updated.Major} updated to ${updated.Version}`, "success");
+    const [result, changed] = await JavaService.Update(rt.Major);
+    if (changed) {
+      toast(`Java ${result.Major} updated to ${result.Version}`, "success");
+    } else {
+      toast(`Java ${result.Major} ${result.Version} is already up to date`, "info");
+    }
     await load();
   } catch (e) {
     toast(errorMessage(e), "error");
@@ -98,18 +105,31 @@ onMounted(load);
         <label class="field">
           <span>Java major version</span>
           <select v-model.number="major" :disabled="installing">
-            <option v-for="m in majors" :key="m" :value="m">Java {{ m }}</option>
+            <option v-for="m in majors" :key="m" :value="m">
+              Java {{ m }}{{ installedMajors.has(m) ? " (installed)" : "" }}
+            </option>
           </select>
         </label>
-        <button class="btn primary" :disabled="installing" @click="install">
+        <button class="btn primary" :disabled="installing || selectedInstalled" @click="install">
           <span v-if="installing" class="spinner" />
+          <Icon v-else-if="selectedInstalled" name="check" :size="13" />
           <Icon v-else name="download" :size="13" />
-          {{ installing ? `Downloading Java ${major}…` : "Install runtime" }}
+          {{
+            installing
+              ? `Downloading Java ${major}…`
+              : selectedInstalled
+                ? "Already installed"
+                : "Install runtime"
+          }}
         </button>
       </div>
       <TaskProgress kinds="java-install" />
       <p v-if="installing" class="hint small">
         Downloading from Adoptium. This can take a few minutes on slow connections.
+      </p>
+      <p v-else-if="selectedInstalled" class="hint small">
+        Java {{ major }} is already installed. Use Update on the runtime below to check for a
+        newer patch release.
       </p>
       <div v-if="error" class="error-box">{{ error }}</div>
     </div>

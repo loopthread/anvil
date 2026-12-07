@@ -63,12 +63,22 @@ type Manager struct {
 	Paths    config.Paths
 	Progress *progress.Manager
 
+	// apiBase overrides the Adoptium endpoint in tests.
+	apiBase string
+
 	mu    sync.Mutex
 	locks map[int]*sync.Mutex
 }
 
 func NewManager(paths config.Paths, prog *progress.Manager) *Manager {
 	return &Manager{Paths: paths, Progress: prog, locks: map[int]*sync.Mutex{}}
+}
+
+func (m *Manager) adoptiumBase() string {
+	if m.apiBase != "" {
+		return m.apiBase
+	}
+	return "https://api.adoptium.net"
 }
 
 func (m *Manager) majorLock(major int) *sync.Mutex {
@@ -130,18 +140,36 @@ func (m *Manager) EnsureWith(ctx context.Context, major int, task *progress.Task
 	if own {
 		defer func() { task.End(err) }()
 	}
-	return m.download(task.Ctx(ctx), major, task)
+	ctx = task.Ctx(ctx)
+	rel, err := m.latestRelease(ctx, major, task)
+	if err != nil {
+		return Runtime{}, err
+	}
+	return m.download(ctx, major, rel, task)
 }
 
-// Update reinstalls the runtime for major from the latest Temurin release,
-// replacing the existing slot in place.
-func (m *Manager) Update(ctx context.Context, major int) (rt Runtime, err error) {
+// Update checks the latest Temurin release for major and reinstalls the runtime
+// slot only when it differs. The boolean reports whether anything changed.
+func (m *Manager) Update(ctx context.Context, major int) (rt Runtime, updated bool, err error) {
 	lock := m.majorLock(major)
 	lock.Lock()
 	defer lock.Unlock()
-	task := m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Updating Java %d", major), "")
+	task := m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Checking Java %d updates", major), "")
 	defer func() { task.End(err) }()
-	return m.download(task.Ctx(ctx), major, task)
+	ctx = task.Ctx(ctx)
+	rel, err := m.latestRelease(ctx, major, task)
+	if err != nil {
+		return Runtime{}, false, err
+	}
+	if current, ok := m.lookup(major); ok && current.Version == rel.version {
+		return current, false, nil
+	}
+	task.Detail(fmt.Sprintf("Updating Java %d to %s", major, rel.version))
+	rt, err = m.download(ctx, major, rel, task)
+	if err != nil {
+		return Runtime{}, false, err
+	}
+	return rt, true, nil
 }
 
 // Remove deletes an installed runtime by ID.
@@ -258,9 +286,23 @@ func findJavaRoot(dir string) (string, error) {
 	return found, nil
 }
 
-// download fetches a Temurin JRE for the given major version and installs it
-// into its runtime slot.
-func (m *Manager) download(ctx context.Context, major int, task *progress.Task) (Runtime, error) {
+// release describes one downloadable Temurin JRE release.
+type release struct {
+	version  string // normalised, e.g. "21.0.13.1+2"
+	file     string // archive file name, used as the download cache key
+	link     string
+	checksum string
+}
+
+// cleanVersion strips Adoptium's "jdk" prefix: JRE releases are named
+// "jdk-21.0.13.1+2" and Java 8 ones "jdk8u462-b08".
+func cleanVersion(name string) string {
+	name = strings.TrimPrefix(name, "jdk-")
+	return strings.TrimPrefix(name, "jdk")
+}
+
+// latestRelease resolves the newest Temurin JRE for major from Adoptium.
+func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.Task) (release, error) {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "mac"
@@ -274,15 +316,15 @@ func (m *Manager) download(ctx context.Context, major int, task *progress.Task) 
 	}
 
 	task.Stage(fmt.Sprintf("Resolving Temurin Java %d", major))
-	url := fmt.Sprintf("https://api.adoptium.net/v3/assets/feature_releases/%d/ga?architecture=%s&image_type=jre&os=%s&page=0&page_size=1&sort_method=DEFAULT&sort_order=DESC&vendor=adoptium", major, arch, osName)
+	url := fmt.Sprintf("%s/v3/assets/feature_releases/%d/ga?architecture=%s&image_type=jre&os=%s&page=0&page_size=1&sort_method=DEFAULT&sort_order=DESC&vendor=adoptium", m.adoptiumBase(), major, arch, osName)
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return Runtime{}, err
+		return release{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return Runtime{}, fmt.Errorf("adoptium api status %d", resp.StatusCode)
+		return release{}, fmt.Errorf("adoptium api status %d", resp.StatusCode)
 	}
 	var assets []struct {
 		ReleaseName string `json:"release_name"`
@@ -295,24 +337,28 @@ func (m *Manager) download(ctx context.Context, major int, task *progress.Task) 
 		} `json:"binaries"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&assets); err != nil {
-		return Runtime{}, err
+		return release{}, err
 	}
 	if len(assets) == 0 || len(assets[0].Binaries) == 0 {
-		return Runtime{}, fmt.Errorf("no temurin asset for java %d", major)
+		return release{}, fmt.Errorf("no temurin asset for java %d", major)
 	}
 	a := assets[0]
 	pkg := a.Binaries[0].Package
+	return release{version: cleanVersion(a.ReleaseName), file: pkg.Name, link: pkg.Link, checksum: pkg.Checksum}, nil
+}
 
+// download fetches rel and installs it into the runtime slot for major.
+func (m *Manager) download(ctx context.Context, major int, rel release, task *progress.Task) (Runtime, error) {
 	// Download the archive (cached across installs).
 	cacheDir := filepath.Join(m.Paths.Cache, "downloads")
-	cacheFile := filepath.Join(cacheDir, pkg.Name)
+	cacheFile := filepath.Join(cacheDir, rel.file)
 	if _, err := os.Stat(cacheFile); err != nil {
-		task.Stage("Downloading " + pkg.Name)
-		if err := download.ToFile(ctx, nil, pkg.Link, cacheFile, nil, task); err != nil {
+		task.Stage("Downloading " + rel.file)
+		if err := download.ToFile(ctx, nil, rel.link, cacheFile, nil, task); err != nil {
 			return Runtime{}, err
 		}
 	}
-	if pkg.Checksum != "" {
+	if rel.checksum != "" {
 		task.Stage("Verifying Java download")
 		f, err := os.Open(cacheFile)
 		if err != nil {
@@ -324,14 +370,12 @@ func (m *Manager) download(ctx context.Context, major int, task *progress.Task) 
 		if err != nil {
 			return Runtime{}, err
 		}
-		if hex.EncodeToString(h.Sum(nil)) != pkg.Checksum {
+		if hex.EncodeToString(h.Sum(nil)) != rel.checksum {
 			os.Remove(cacheFile)
 			return Runtime{}, fmt.Errorf("checksum mismatch for java download")
 		}
 	}
-	// Adoptium names JRE releases "jdk-<version>" too; keep the version clean.
-	version := strings.TrimPrefix(a.ReleaseName, "jdk-")
-	return m.installArchive(ctx, cacheFile, major, version, pkg.Checksum, pkg.Link, task)
+	return m.installArchive(ctx, cacheFile, major, rel.version, rel.checksum, rel.link, task)
 }
 
 // installArchive extracts a Temurin archive and swaps it into the runtime slot
