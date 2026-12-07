@@ -23,7 +23,10 @@ modpacks from Modrinth.
 - **Live progress**: downloads, extraction, installs, backups and exports report
   progress with speed and ETA, and can be cancelled from the GUI or with Ctrl+C
   in the CLI.
-- **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`).
+- **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`),
+  plus local imports from Prism Launcher instances and server pack zips.
+- **Mod management**: per-instance mod list with enable/disable, add and remove,
+  and Modrinth identification of local jars.
 - **Backups**: world zips, restore, and per-instance scheduled backups.
 - **RCON**: command palette, player management (kick/ban/op/whitelist), broadcasts.
 - **Logs**: live console with search and level filtering, persisted to disk,
@@ -81,16 +84,19 @@ anvil modpack export INSTANCE-ID [--out PATH]
 
 ## GUI
 
-The desktop app mirrors the CLI, organized in four sections:
+The desktop app mirrors the CLI, organized in five sections:
 
 - **Dashboard** — instance cards with live status, uptime, CPU and RAM, plus start/stop/restart.
 - **Instances** — create instances; console (search, level filter, pause, autoscroll,
-  command history); players (online list, kick/ban/op/whitelist, whitelist on/off/list);
-  RCON transcript with quick commands and broadcasts; backups, scheduled backups,
-  restore, crash reports; server.properties editor and config file browser.
+  command history); mods for modded instances (enable/disable, add, remove); players
+  (online list, kick/ban/op/whitelist, whitelist on/off/list); RCON transcript with
+  quick commands and broadcasts; backups, scheduled backups, restore, crash reports;
+  server.properties editor and config file browser.
 - **Modpacks** — search Modrinth, pick a version, install as a new
-  instance, then update/sync/export installed packs.
+  instance, then update/sync/export installed packs; import Prism instances or
+  server pack zips.
 - **Java** — list, install, update and remove the Temurin JREs Anvil uses.
+- **Settings** — instance defaults, Java update checks and the data directory.
 
 Long-running operations appear inline where they were started and in the
 activity dock in the bottom-right corner, with a cancel button.

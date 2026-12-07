@@ -30,6 +30,8 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - `internal/core/procreg` is the on-disk process registry; `serverproc.Manager` owns process state and uses it so CLI and GUI processes can share running servers.
 - `internal/core/safepath` guards archive extraction; use `safepath.Join` for any zip/tar entry name.
 - `internal/core/progress` publishes structured task events on the event bus; the GUI bridges them to the frontend as `anvil:progress` and the CLI renders them to stderr.
+- `internal/core/modmeta` reads mod jar metadata (Fabric/Quilt/Forge/NeoForge) and hashes; `internal/core/mods` owns each instance's mods directory.
+- Native file/folder dialogs live in `internal/gui/services` (desktop only); the import logic itself is in `internal/core/modpack/import.go`.
 
 ## Data and persistence
 

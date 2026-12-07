@@ -15,6 +15,7 @@ import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
 import Modal from "../components/Modal.vue";
 import TaskProgress from "../components/TaskProgress.vue";
+import ImportModpackModal from "../components/ImportModpackModal.vue";
 
 const store = useInstanceStore();
 
@@ -37,6 +38,12 @@ const installMemory = ref(2048);
 const installing = ref(false);
 
 const busy = reactive<Record<string, string>>({});
+
+const importSource = ref<"prism" | "server-pack" | null>(null);
+function onImported() {
+  importSource.value = null;
+  refreshInstances(false);
+}
 
 const exportState = reactive({
   open: false,
@@ -321,6 +328,37 @@ async function doExport() {
       <div v-else class="muted small">No modpack instances installed yet.</div>
     </div>
 
+    <div class="card card-pad import-card">
+      <div class="card-head">
+        <h2>Import a modpack</h2>
+      </div>
+      <p class="muted small">
+        Bring in an existing Prism Launcher instance or a server pack zip. Imports create a
+        new instance and install the matching server.
+      </p>
+      <div class="row wrap">
+        <button class="btn sm" @click="importSource = 'prism'">
+          <Icon name="folder" :size="12" /> Prism instance…
+        </button>
+        <button class="btn sm" @click="importSource = 'server-pack'">
+          <Icon name="archive" :size="12" /> Server pack (.zip)…
+        </button>
+      </div>
+    </div>
+
+    <ImportModpackModal
+      v-if="importSource === 'prism'"
+      source="prism"
+      @close="importSource = null"
+      @imported="onImported"
+    />
+    <ImportModpackModal
+      v-else-if="importSource === 'server-pack'"
+      source="server-pack"
+      @close="importSource = null"
+      @imported="onImported"
+    />
+
     <Modal
       v-if="exportState.open"
       :title="`Export “${exportState.instanceName}”`"
@@ -481,6 +519,11 @@ async function doExport() {
 }
 .mi-progress {
   flex-basis: 100%;
+}
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 .export-form {
   display: flex;

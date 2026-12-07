@@ -6,6 +6,7 @@ import * as ConfigService from "./configservice.js";
 import * as InstanceService from "./instanceservice.js";
 import * as JavaService from "./javaservice.js";
 import * as ModpackService from "./modpackservice.js";
+import * as ModsService from "./modsservice.js";
 import * as ProgressService from "./progressservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
@@ -14,6 +15,7 @@ export {
     InstanceService,
     JavaService,
     ModpackService,
+    ModsService,
     ProgressService,
     SettingsService
 };

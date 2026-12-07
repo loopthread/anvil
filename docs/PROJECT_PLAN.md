@@ -106,6 +106,14 @@ multi-process registry, config file browser and `server.properties` editor.
 - Authentication, and clear rules for multiple users touching the same
   instances, before it listens on a network interface.
 
+### M6 — Mod management and local imports (done)
+- Mod jar metadata (`fabric.mod.json`, `quilt.mod.json`, `mods.toml`,
+  `mcmod.info`) with loader and client/server side detection.
+- A Mods tab for modded instances: enable/disable, add, remove, and Modrinth
+  identification by file hash.
+- Prism Launcher instance import (desktop GUI only), skipping client-only mods.
+- Server pack zip import with best-effort MC/loader detection.
+
 ## Open decisions
 
 1. Auto-update mechanism: self-update the binary or defer to OS package managers?

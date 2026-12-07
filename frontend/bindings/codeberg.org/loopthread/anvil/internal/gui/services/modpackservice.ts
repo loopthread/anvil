@@ -20,8 +20,50 @@ export function GetVersions(provider: string, projectID: string, mc: string, loa
     return $Call.ByID(3621515558, provider, projectID, mc, loader);
 }
 
+/**
+ * ImportPrism creates an instance from a Prism Launcher instance.
+ */
+export function ImportPrism(dir: string, name: string, port: number, memory: number, skipClientOnly: boolean): $CancellablePromise<[instance$0.Instance, modpack$0.ImportSummary]> {
+    return $Call.ByID(1245438465, dir, name, port, memory, skipClientOnly);
+}
+
+/**
+ * ImportServerPack creates an instance from a server pack zip.
+ */
+export function ImportServerPack(path: string, name: string, port: number, memory: number, mcVersion: string, loader: instance$0.LoaderKind, loaderVersion: string): $CancellablePromise<[instance$0.Instance, modpack$0.ImportSummary]> {
+    return $Call.ByID(2078069450, path, name, port, memory, mcVersion, loader, loaderVersion);
+}
+
+/**
+ * InspectPrism summarises a Prism instance before importing it.
+ */
+export function InspectPrism(dir: string): $CancellablePromise<modpack$0.PrismInfo> {
+    return $Call.ByID(870587776, dir);
+}
+
+/**
+ * InspectServerPack summarises a server pack before importing it.
+ */
+export function InspectServerPack(path: string): $CancellablePromise<modpack$0.ServerPackInfo> {
+    return $Call.ByID(3372958405, path);
+}
+
 export function Install(provider: string, projectID: string, versionID: string, name: string, port: number, memory: number): $CancellablePromise<instance$0.Instance> {
     return $Call.ByID(4126289272, provider, projectID, versionID, name, port, memory);
+}
+
+/**
+ * PickPrismInstance opens the folder picker for a Prism Launcher instance.
+ */
+export function PickPrismInstance(): $CancellablePromise<string> {
+    return $Call.ByID(871306866);
+}
+
+/**
+ * PickServerPack opens the file picker for a server pack zip.
+ */
+export function PickServerPack(): $CancellablePromise<string> {
+    return $Call.ByID(2204363286);
 }
 
 export function Search(provider: string, query: string, mc: string, loader: string, limit: number): $CancellablePromise<modpack$0.Project[] | null> {

@@ -33,6 +33,7 @@ const (
 	KindModpackUpdate  Kind = "modpack-update"
 	KindModpackSync    Kind = "modpack-sync"
 	KindModpackExport  Kind = "modpack-export"
+	KindModpackImport  Kind = "modpack-import"
 	KindBackupCreate   Kind = "backup-create"
 	KindBackupRestore  Kind = "backup-restore"
 )

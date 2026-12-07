@@ -199,6 +199,8 @@ export function taskIcon(kind: string): string {
       return "restart";
     case "modpack-export":
       return "upload";
+    case "modpack-import":
+      return "download";
     case "backup-create":
     case "backup-restore":
       return "archive";

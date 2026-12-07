@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { InstanceService, errorMessage } from "../lib/api";
+import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
 import { formatDuration } from "../lib/format";
 import {
@@ -21,12 +21,13 @@ import RconPanel from "./RconPanel.vue";
 import BackupsPanel from "./BackupsPanel.vue";
 import PropertiesPanel from "./PropertiesPanel.vue";
 import FilesPanel from "./FilesPanel.vue";
+import ModsPanel from "./ModsPanel.vue";
 import TaskProgress from "./TaskProgress.vue";
 
 const props = defineProps<{ instance: Instance }>();
 const store = useInstanceStore();
 
-type Tab = "console" | "players" | "rcon" | "backups" | "properties" | "files";
+type Tab = "console" | "mods" | "players" | "rcon" | "backups" | "properties" | "files";
 const tab = ref<Tab>("console");
 const busy = ref("");
 
@@ -34,7 +35,7 @@ const running = computed(() => isRunning(props.instance.ID));
 const status = computed(() => statusOf(props.instance.ID));
 const stats = computed(() => statsOf(props.instance.ID));
 
-const tabs: { id: Tab; label: string; icon: string }[] = [
+const baseTabs: { id: Tab; label: string; icon: string }[] = [
   { id: "console", label: "Console", icon: "terminal" },
   { id: "players", label: "Players", icon: "users" },
   { id: "rcon", label: "RCON", icon: "key" },
@@ -42,6 +43,15 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "properties", label: "Properties", icon: "settings" },
   { id: "files", label: "Files", icon: "folder" },
 ];
+
+// Mods only make sense for modded instances.
+const tabs = computed(() => {
+  const list = [...baseTabs];
+  if (props.instance.Loader !== LoaderKind.LoaderVanilla) {
+    list.splice(1, 0, { id: "mods", label: "Mods", icon: "package" });
+  }
+  return list;
+});
 
 async function act(kind: "start" | "stop" | "restart") {
   busy.value = kind;
@@ -167,6 +177,7 @@ watch(
 
     <div class="tab-body">
       <ConsolePanel v-if="tab === 'console'" :instance-id="instance.ID" />
+      <ModsPanel v-else-if="tab === 'mods'" :instance-id="instance.ID" />
       <PlayersPanel v-else-if="tab === 'players'" :instance-id="instance.ID" />
       <RconPanel v-else-if="tab === 'rcon'" :instance-id="instance.ID" />
       <BackupsPanel v-else-if="tab === 'backups'" :instance-id="instance.ID" />

@@ -10,6 +10,7 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/instance"
 	"codeberg.org/loopthread/anvil/internal/core/java"
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"codeberg.org/loopthread/anvil/internal/core/mods"
 	"codeberg.org/loopthread/anvil/internal/core/procreg"
 	"codeberg.org/loopthread/anvil/internal/core/progress"
 	"codeberg.org/loopthread/anvil/internal/core/providers/modrinth"
@@ -29,6 +30,7 @@ var (
 	Proc     *serverproc.Manager
 	Inst     *instance.Manager
 	Modpack  *modpack.Manager
+	Mods     *mods.Manager
 	Backup   *backup.Manager
 )
 
@@ -76,6 +78,7 @@ func Init(dataDir string) error {
 		modpack.ProviderModrinth: modrinth.New(),
 	}
 	Modpack = modpack.NewManager(paths, db, im, providers, prog)
+	Mods = mods.NewManager(im, providers)
 	bm := backup.NewManager(paths, im, pm, ev, prog)
 	Backup = bm
 	bm.StartScheduler(context.Background())

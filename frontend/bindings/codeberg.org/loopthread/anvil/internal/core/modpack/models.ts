@@ -5,6 +5,40 @@
 // @ts-ignore: Unused imports
 import * as instance$0 from "../instance/models.js";
 
+/**
+ * ImportSummary describes a completed local import.
+ */
+export interface ImportSummary {
+    "Name": string;
+    "MCVersion": string;
+    "Loader": instance$0.LoaderKind;
+    "LoaderVersion": string;
+    "ModsImported": number;
+
+    /**
+     * client-only mods left out
+     */
+    "ModsSkipped": string[] | null;
+
+    /**
+     * "prism" or "server-pack"
+     */
+    "Source": string;
+}
+
+/**
+ * PrismInfo describes a Prism Launcher instance on disk.
+ */
+export interface PrismInfo {
+    "Name": string;
+    "MCVersion": string;
+    "Loader": instance$0.LoaderKind;
+    "LoaderVersion": string;
+    "ModCount": number;
+    "ClientOnly": string[] | null;
+    "UnsupportedLoader": string;
+}
+
 export interface Project {
     "ID": string;
     "Provider": ProviderKind;
@@ -22,6 +56,19 @@ export enum ProviderKind {
 
     ProviderModrinth = "modrinth",
 };
+
+/**
+ * ServerPackInfo describes a server pack zip.
+ */
+export interface ServerPackInfo {
+    "Name": string;
+    "MCVersion": string;
+    "Loader": instance$0.LoaderKind;
+    "LoaderVersion": string;
+    "Mods": number;
+    "HasManifest": boolean;
+    "UnsupportedLoader": string;
+}
 
 export interface Version {
     "ID": string;

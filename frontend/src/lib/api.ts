@@ -6,8 +6,9 @@ import * as JavaService from "../../bindings/codeberg.org/loopthread/anvil/inter
 import * as ConfigService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/configservice";
 import * as ProgressService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/progressservice";
 import * as SettingsService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/settingsservice";
+import * as ModsService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/modsservice";
 
-export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService, SettingsService };
+export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService, SettingsService, ModsService };
 
 export { LoaderKind } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type {
@@ -29,6 +30,12 @@ export type {
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";
 export type { Runtime as JavaRuntime, UpdateInfo as JavaUpdateInfo } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/java/models";
 export type { Settings as AnvilSettings } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/settings/models";
+export type { Entry as ModEntry } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/mods/models";
+export type {
+  ImportSummary,
+  PrismInfo,
+  ServerPackInfo,
+} from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";
 
 /** Turn whatever the backend threw into a readable one-line message. */
 export function errorMessage(e: unknown): string {

@@ -6,6 +6,9 @@ export {
 } from "./models.js";
 
 export type {
+    ImportSummary,
+    PrismInfo,
     Project,
+    ServerPackInfo,
     Version
 } from "./models.js";
