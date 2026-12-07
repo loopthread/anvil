@@ -2,7 +2,8 @@
 
 > Minecraft server manager: shared Go core with a Wails v3 desktop GUI and a
 > headless Cobra CLI.
-> Status: M0–M3 complete; M4 (release polish) in progress.
+> Status: M0–M3 and M5 complete; M4 (release polish) in progress; M6 (web UI)
+> planned.
 > Pre-release: no backwards compatibility is promised until the first release
 > (see AGENTS.md).
 
@@ -98,21 +99,21 @@ multi-process registry, config file browser and `server.properties` editor.
   `progress`, `download` and `archive` are covered; provider, modpack parser,
   RCON and config tests are still planned.
 
-### M5 — Web UI (planned)
-- Serve a web equivalent of the desktop app from the headless/server build, so
-  an Anvil host can be managed remotely from a browser.
-- Reuse the existing Vue frontend and add an HTTP/WebSocket transport over the
-  GUI service layer instead of the Wails bindings.
-- Authentication, and clear rules for multiple users touching the same
-  instances, before it listens on a network interface.
-
-### M6 — Mod management and local imports (done)
+### M5 — Mod management and local imports (done)
 - Mod jar metadata (`fabric.mod.json`, `quilt.mod.json`, `mods.toml`,
   `mcmod.info`) with loader and client/server side detection.
 - A Mods tab for modded instances: enable/disable, add, remove, and Modrinth
   identification by file hash.
 - Prism Launcher instance import (desktop GUI only), skipping client-only mods.
 - Server pack zip import with best-effort MC/loader detection.
+
+### M6 — Web UI (planned)
+- Serve a web equivalent of the desktop app from the headless/server build, so
+  an Anvil host can be managed remotely from a browser.
+- Reuse the existing Vue frontend and add an HTTP/WebSocket transport over the
+  GUI service layer instead of the Wails bindings.
+- Authentication, and clear rules for multiple users touching the same
+  instances, before it listens on a network interface.
 
 ## Open decisions
 

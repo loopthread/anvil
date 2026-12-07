@@ -22,11 +22,9 @@ and `format: png` with `width` 16..1024) from `anvil-icon.vectorcraft`, hiding
 the `Background`, `Halo` and `Rim Light` objects for the mark. `appicon.png`
 is a copy of `png/anvil-icon-1024.png`.
 
-The `.ico` and `.icns` are packed from the PNG ladder (PNG-compressed entries):
-
-```powershell
-python pack_icons.py icons   # or: wails3 generate icons -input icons/appicon.png ...
-```
+The `.ico` and `.icns` are packed from the PNG ladder (PNG-compressed entries) by
+Wails' icon generator; the exact invocation is the `generate:icons` task in
+`build/Taskfile.yml`.
 
 The Wails build consumes `build/appicon.png` (copy of `appicon.png`) and
 generates `build/windows/icon.ico` and `build/darwin/icons.icns` from it.

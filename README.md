@@ -103,6 +103,12 @@ activity dock in the bottom-right corner, with a cancel button.
 
 ## Build
 
+Requirements:
+
+- Go 1.26 or newer
+- Node.js 22+ and pnpm (frontend)
+- The Wails v3 CLI (`wails3`) for dev builds and regenerating bindings
+
 ```sh
 # Frontend first: the desktop binary embeds frontend/dist.
 cd frontend && pnpm install && pnpm build && cd ..
