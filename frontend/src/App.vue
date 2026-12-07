@@ -169,6 +169,9 @@ onUnmounted(() => {
 .shell {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
+  /* An explicit row keeps the layout bounded: without it the row grows with
+     the content and inner panes never become scrollable. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .sidebar {
