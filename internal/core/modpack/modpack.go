@@ -10,8 +10,7 @@ import (
 type ProviderKind string
 
 const (
-	ProviderModrinth   ProviderKind = "modrinth"
-	ProviderCurseForge ProviderKind = "curseforge"
+	ProviderModrinth ProviderKind = "modrinth"
 )
 
 type SearchFilters struct {

@@ -19,11 +19,10 @@ func TestDefaultsWhenMissing(t *testing.T) {
 func TestRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	want := Settings{
-		CurseForgeAPIKey: `key"with\escapes`,
 		DefaultPort:      25570,
 		DefaultMemoryMB:  4096,
 		DefaultLoader:    "fabric",
-		DefaultMCVersion: "1.21.1",
+		DefaultMCVersion: `1.21.1 "quoted"`,
 		CheckJavaUpdates: false,
 	}
 	if err := want.Save(path); err != nil {

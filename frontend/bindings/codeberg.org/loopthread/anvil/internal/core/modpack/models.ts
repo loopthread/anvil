@@ -21,7 +21,6 @@ export enum ProviderKind {
     $zero = "",
 
     ProviderModrinth = "modrinth",
-    ProviderCurseForge = "curseforge",
 };
 
 export interface Version {

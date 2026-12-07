@@ -3,7 +3,6 @@ package state
 import (
 	"context"
 	"database/sql"
-	"os"
 
 	"codeberg.org/loopthread/anvil/internal/core/backup"
 	"codeberg.org/loopthread/anvil/internal/core/config"
@@ -13,7 +12,6 @@ import (
 	"codeberg.org/loopthread/anvil/internal/core/modpack"
 	"codeberg.org/loopthread/anvil/internal/core/procreg"
 	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/providers/curseforge"
 	"codeberg.org/loopthread/anvil/internal/core/providers/modrinth"
 	"codeberg.org/loopthread/anvil/internal/core/serverproc"
 	"codeberg.org/loopthread/anvil/internal/core/settings"
@@ -34,30 +32,13 @@ var (
 	Backup   *backup.Manager
 )
 
-// CurseForgeKey is the effective key: the saved setting first, then the
-// environment variable.
-func CurseForgeKey(s settings.Settings) string {
-	if s.CurseForgeAPIKey != "" {
-		return s.CurseForgeAPIKey
-	}
-	return os.Getenv("CURSEFORGE_API_KEY")
-}
-
-// applySettings pushes settings that are read at runtime into their owners.
-func applySettings(s settings.Settings) {
-	if p, ok := Modpack.Providers[modpack.ProviderCurseForge].(*curseforge.Provider); ok {
-		p.SetAPIKey(CurseForgeKey(s))
-	}
-}
-
-// SaveSettings persists the settings and applies them immediately.
+// SaveSettings persists the settings.
 func SaveSettings(s settings.Settings) (settings.Settings, error) {
 	s = s.Normalize()
 	if err := s.Save(Paths.Config); err != nil {
 		return Settings, err
 	}
 	Settings = s
-	applySettings(s)
 	return s, nil
 }
 
@@ -92,8 +73,7 @@ func Init(dataDir string) error {
 	im := instance.NewManager(paths, db, jm, pm, prog)
 	Inst = im
 	providers := map[modpack.ProviderKind]modpack.Provider{
-		modpack.ProviderModrinth:   modrinth.New(),
-		modpack.ProviderCurseForge: curseforge.New(CurseForgeKey(cfg)),
+		modpack.ProviderModrinth: modrinth.New(),
 	}
 	Modpack = modpack.NewManager(paths, db, im, providers, prog)
 	bm := backup.NewManager(paths, im, pm, ev, prog)

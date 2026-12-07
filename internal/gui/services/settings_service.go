@@ -104,9 +104,3 @@ func (s *SettingsService) PickDataDir() (string, error) {
 		SetTitle("Choose Anvil data directory").
 		PromptForSingleSelection()
 }
-
-// EnvCurseForgeKey reports whether CURSEFORGE_API_KEY is set in the
-// environment (used as a fallback when no key is saved).
-func (s *SettingsService) EnvCurseForgeKey() bool {
-	return os.Getenv("CURSEFORGE_API_KEY") != ""
-}

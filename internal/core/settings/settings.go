@@ -11,7 +11,6 @@ import (
 
 // Settings is the global configuration. It is stored as a flat TOML document.
 type Settings struct {
-	CurseForgeAPIKey string
 	DefaultPort      int
 	DefaultMemoryMB  int
 	DefaultLoader    string
@@ -70,10 +69,6 @@ func Load(path string) (Settings, error) {
 			continue
 		}
 		switch key {
-		case "curseforge_api_key":
-			if v, ok := parseString(raw); ok {
-				s.CurseForgeAPIKey = v
-			}
 		case "default_port":
 			if v, err := strconv.Atoi(raw); err == nil {
 				s.DefaultPort = v
@@ -107,7 +102,6 @@ func (s Settings) Save(path string) error {
 	s = s.Normalize()
 	var b strings.Builder
 	b.WriteString("# Anvil settings. Managed by the Settings page.\n")
-	fmt.Fprintf(&b, "curseforge_api_key = %s\n", quote(s.CurseForgeAPIKey))
 	fmt.Fprintf(&b, "default_port = %d\n", s.DefaultPort)
 	fmt.Fprintf(&b, "default_memory_mb = %d\n", s.DefaultMemoryMB)
 	fmt.Fprintf(&b, "default_loader = %s\n", quote(s.DefaultLoader))

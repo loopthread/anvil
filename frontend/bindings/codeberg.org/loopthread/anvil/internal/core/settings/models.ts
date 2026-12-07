@@ -5,7 +5,6 @@
  * Settings is the global configuration. It is stored as a flat TOML document.
  */
 export interface Settings {
-    "CurseForgeAPIKey": string;
     "DefaultPort": number;
     "DefaultMemoryMB": number;
     "DefaultLoader": string;

@@ -25,14 +25,6 @@ export function DataDirInfo(): $CancellablePromise<$models.DataDirInfo> {
     return $Call.ByID(3883460498);
 }
 
-/**
- * EnvCurseForgeKey reports whether CURSEFORGE_API_KEY is set in the
- * environment (used as a fallback when no key is saved).
- */
-export function EnvCurseForgeKey(): $CancellablePromise<boolean> {
-    return $Call.ByID(711873614);
-}
-
 export function Get(): $CancellablePromise<settings$0.Settings> {
     return $Call.ByID(2670262701);
 }

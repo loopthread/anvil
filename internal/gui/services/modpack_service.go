@@ -32,6 +32,6 @@ func (s *ModpackService) Sync(instanceID string) error {
 	return state.Modpack.Sync(context.Background(), instanceID)
 }
 
-func (s *ModpackService) Export(instanceID, format, out string) (string, error) {
-	return state.Modpack.Export(context.Background(), instanceID, format, out)
+func (s *ModpackService) Export(instanceID, out string) (string, error) {
+	return state.Modpack.Export(context.Background(), instanceID, out)
 }

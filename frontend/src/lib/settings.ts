@@ -5,7 +5,6 @@ import type { AnvilSettings } from "./api";
 
 export function settingsDefaults(): AnvilSettings {
   return {
-    CurseForgeAPIKey: "",
     DefaultPort: 25565,
     DefaultMemoryMB: 2048,
     DefaultLoader: "vanilla",
@@ -20,7 +19,6 @@ interface SettingsState {
   savedDataDir: string;
   defaultDataDir: string;
   restartRequired: boolean;
-  envCurseForgeKey: boolean;
   loaded: boolean;
   loading: boolean;
   error: string;
@@ -32,7 +30,6 @@ const state = reactive<SettingsState>({
   savedDataDir: "",
   defaultDataDir: "",
   restartRequired: false,
-  envCurseForgeKey: false,
   loaded: false,
   loading: false,
   error: "",
@@ -50,17 +47,15 @@ export function loadSettings(force = false): Promise<void> {
   state.loading = true;
   inflight = (async () => {
     try {
-      const [values, dataDirInfo, envKey] = await Promise.all([
+      const [values, dataDirInfo] = await Promise.all([
         SettingsService.Get(),
         SettingsService.DataDirInfo(),
-        SettingsService.EnvCurseForgeKey(),
       ]);
       state.values = values ?? settingsDefaults();
       state.dataDir = dataDirInfo?.Current ?? "";
       state.savedDataDir = dataDirInfo?.Saved ?? "";
       state.defaultDataDir = dataDirInfo?.Default ?? "";
       state.restartRequired = !!dataDirInfo?.RestartRequired;
-      state.envCurseForgeKey = !!envKey;
       state.error = "";
       state.loaded = true;
     } catch (e) {

@@ -18,7 +18,7 @@ import TaskProgress from "../components/TaskProgress.vue";
 
 const store = useInstanceStore();
 
-const provider = ref<"modrinth" | "curseforge">("modrinth");
+const provider = "modrinth";
 const query = ref("");
 const mc = ref("");
 const loader = ref("");
@@ -42,7 +42,6 @@ const exportState = reactive({
   open: false,
   instanceId: "",
   instanceName: "",
-  format: "modrinth",
   out: "",
   busy: false,
   result: "",
@@ -71,7 +70,7 @@ async function search() {
   error.value = "";
   try {
     results.value =
-      (await ModpackService.Search(provider.value, query.value, mc.value, loader.value, 20)) ?? [];
+      (await ModpackService.Search(provider, query.value, mc.value, loader.value, 20)) ?? [];
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
@@ -88,7 +87,7 @@ async function selectProject(p: ModpackProject) {
   error.value = "";
   try {
     versions.value =
-      (await ModpackService.GetVersions(provider.value, p.ID, mc.value, loader.value)) ?? [];
+      (await ModpackService.GetVersions(provider, p.ID, mc.value, loader.value)) ?? [];
     if (versions.value.length) selectedVersionId.value = versions.value[0].ID;
   } catch (e) {
     error.value = errorMessage(e);
@@ -103,7 +102,7 @@ async function install() {
   error.value = "";
   try {
     await ModpackService.Install(
-      provider.value,
+      provider,
       selected.value.ID,
       selectedVersionId.value,
       installName.value.trim() || selected.value.Name,
@@ -149,7 +148,6 @@ function openExport(id: string, name: string) {
   exportState.open = true;
   exportState.instanceId = id;
   exportState.instanceName = name;
-  exportState.format = "modrinth";
   exportState.out = "";
   exportState.result = "";
 }
@@ -159,7 +157,6 @@ async function doExport() {
   try {
     exportState.result = await ModpackService.Export(
       exportState.instanceId,
-      exportState.format,
       exportState.out.trim(),
     );
     toast("Modpack exported", "success");
@@ -176,10 +173,6 @@ async function doExport() {
   <div class="modpacks">
     <div class="card card-pad search-card">
       <div class="search-row">
-        <select v-model="provider" aria-label="Provider">
-          <option value="modrinth">Modrinth</option>
-          <option value="curseforge">CurseForge</option>
-        </select>
         <div class="search grow">
           <Icon name="search" :size="14" />
           <input
@@ -201,9 +194,6 @@ async function doExport() {
           {{ searching ? "Searching…" : "Search" }}
         </button>
       </div>
-      <p v-if="provider === 'curseforge'" class="cf-note tiny muted">
-        CurseForge requires a <span class="mono">CURSEFORGE_API_KEY</span> environment variable.
-      </p>
       <div v-if="error" class="error-box">{{ error }}</div>
     </div>
 
@@ -338,13 +328,6 @@ async function doExport() {
     >
       <div class="export-form">
         <label class="field">
-          <span>Format</span>
-          <select v-model="exportState.format">
-            <option value="modrinth">Modrinth (.mrpack)</option>
-            <option value="curseforge">CurseForge (.zip)</option>
-          </select>
-        </label>
-        <label class="field">
           <span>Output path (optional)</span>
           <input v-model="exportState.out" placeholder="Leave empty for the default location" />
         </label>
@@ -406,9 +389,6 @@ async function doExport() {
 }
 .mc {
   width: 130px;
-}
-.cf-note {
-  margin: 0;
 }
 .mp-layout {
   display: grid;

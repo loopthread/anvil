@@ -48,9 +48,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 
 ## Modpacks
 
-- Only CurseForge and Modrinth are supported.
-- CurseForge requires `CURSEFORGE_API_KEY` (env var); empty key means search/install fail at runtime.
-- Modrinth needs no key.
+- Modrinth is the only modpack provider (`internal/core/providers/modrinth`); it needs no API key.
 - Provider is inferred at runtime by probing `GetVersions`; there is no stored provider field.
 
 ## Frontend

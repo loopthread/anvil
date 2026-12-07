@@ -17,7 +17,7 @@
 | Persistence | SQLite index + TOML per instance; instance files stay authoritative |
 | Java | Eclipse Temurin JREs, one stable runtime slot per major version |
 | Server control | stdin/stdout pipes + RCON + on-disk process registry |
-| Modpacks | Modrinth and CurseForge (user-supplied API key) |
+| Modpacks | Modrinth |
 | Data directory | `--data-dir`, `ANVIL_DATA_DIR`, or the OS user data dir |
 | License | MIT |
 
@@ -25,7 +25,7 @@
 
 - One codebase: the GUI and CLI never diverge.
 - Reproducible, isolated instances with managed Java runtimes.
-- First-class modpacks across Modrinth and CurseForge.
+- First-class Modrinth modpacks.
 - Cross-platform: Windows/Linux (amd64), macOS (arm64).
 
 Non-goals for now: a multi-tenant hosting control plane, mod development
@@ -81,8 +81,8 @@ Mojang-driven Java selection, vanilla/Fabric/Forge installers, process manager
 (start/stop/restart, crash detection), console, RCON and CPU/RAM stats.
 
 ### M2 — Modpacks (done)
-Provider interface for Modrinth and CurseForge, `.mrpack` and CurseForge zip
-import, install/update/sync/export, progress reporting.
+Provider interface for Modrinth, `.mrpack` install, update/sync/export,
+progress reporting.
 
 ### M3 — Operations and polish (done)
 Player management and whitelist/ops, backups (manual and scheduled) with

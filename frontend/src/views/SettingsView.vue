@@ -12,12 +12,10 @@ const settings = useSettings();
 const store = useInstanceStore();
 const form = reactive({ ...settings.values });
 const saving = ref(false);
-const showKey = ref(false);
 const dirDraft = ref("");
 const applyingDir = ref(false);
 
 const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(settings.values));
-const envKeyNote = computed(() => settings.envCurseForgeKey && !form.CurseForgeAPIKey);
 
 const loaders = [
   { value: "vanilla", label: "Vanilla" },
@@ -95,35 +93,6 @@ onMounted(() => {
 
 <template>
   <div class="settings">
-    <section class="card card-pad section">
-      <div class="section-head">
-        <span class="section-icon"><Icon name="key" :size="16" /></span>
-        <div>
-          <h2>CurseForge</h2>
-          <p class="muted small">Required to search and install CurseForge modpacks.</p>
-        </div>
-      </div>
-      <label class="field key-field">
-        <span>API key</span>
-        <div class="key-row">
-          <input
-            v-model="form.CurseForgeAPIKey"
-            :type="showKey ? 'text' : 'password'"
-            placeholder="Paste your CurseForge API key"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button class="btn sm ghost" @click="showKey = !showKey">
-            {{ showKey ? "Hide" : "Show" }}
-          </button>
-        </div>
-      </label>
-      <p v-if="envKeyNote" class="hint small">
-        <span class="mono">CURSEFORGE_API_KEY</span> is set in the environment and is used
-        while this field is empty.
-      </p>
-    </section>
-
     <section class="card card-pad section">
       <div class="section-head">
         <span class="section-icon"><Icon name="server" :size="16" /></span>
@@ -277,16 +246,6 @@ onMounted(() => {
   background: var(--panel-2);
   color: var(--primary);
   flex: 0 0 auto;
-}
-.key-field {
-  max-width: 560px;
-}
-.key-row {
-  display: flex;
-  gap: 0.4rem;
-}
-.key-row input {
-  flex: 1;
 }
 .grid {
   display: grid;

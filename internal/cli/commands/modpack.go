@@ -26,10 +26,9 @@ func init() {
 }
 
 var (
-	mpProvider string
-	mpMC       string
-	mpLoader   string
-	mpLimit    int
+	mpMC     string
+	mpLoader string
+	mpLimit  int
 )
 
 var modpackSearchCmd = &cobra.Command{
@@ -37,9 +36,8 @@ var modpackSearchCmd = &cobra.Command{
 	Short: "Search modpacks",
 	Args:  cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		kind := modpack.ProviderKind(mpProvider)
 		loader := instance.LoaderKind(mpLoader)
-		res, err := state.Modpack.Search(cmd.Context(), kind, modpack.SearchFilters{
+		res, err := state.Modpack.Search(cmd.Context(), modpack.ProviderModrinth, modpack.SearchFilters{
 			Query:     strings.Join(args, " "),
 			MCVersion: mpMC,
 			Loader:    loader,
@@ -56,7 +54,6 @@ var modpackSearchCmd = &cobra.Command{
 }
 
 func init() {
-	modpackSearchCmd.Flags().StringVar(&mpProvider, "provider", "modrinth", "Provider: modrinth|curseforge")
 	modpackSearchCmd.Flags().StringVar(&mpMC, "mc", "", "Minecraft version filter")
 	modpackSearchCmd.Flags().StringVar(&mpLoader, "loader", "", "Loader filter")
 	modpackSearchCmd.Flags().IntVar(&mpLimit, "limit", 20, "Result limit")
@@ -67,8 +64,7 @@ var modpackVersionsCmd = &cobra.Command{
 	Short: "List versions for a modpack project",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		kind := modpack.ProviderKind(mpProvider)
-		versions, err := state.Modpack.GetVersions(cmd.Context(), kind, args[0], mpMC, instance.LoaderKind(mpLoader))
+		versions, err := state.Modpack.GetVersions(cmd.Context(), modpack.ProviderModrinth, args[0], mpMC, instance.LoaderKind(mpLoader))
 		if err != nil {
 			return err
 		}
@@ -80,7 +76,6 @@ var modpackVersionsCmd = &cobra.Command{
 }
 
 func init() {
-	modpackVersionsCmd.Flags().StringVar(&mpProvider, "provider", "modrinth", "Provider")
 	modpackVersionsCmd.Flags().StringVar(&mpMC, "mc", "", "Minecraft version filter")
 	modpackVersionsCmd.Flags().StringVar(&mpLoader, "loader", "", "Loader filter")
 }
@@ -92,12 +87,11 @@ var (
 )
 
 var modpackInstallCmd = &cobra.Command{
-	Use:   "install [provider] [project-id] [version-id]",
+	Use:   "install [project-id] [version-id]",
 	Short: "Install a modpack into a new instance",
-	Args:  cobra.ExactArgs(3),
+	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		kind := modpack.ProviderKind(args[0])
-		in, err := state.Modpack.Install(cmd.Context(), kind, args[1], args[2], mpInstallName, mpInstallPort, mpInstallMemory)
+		in, err := state.Modpack.Install(cmd.Context(), modpack.ProviderModrinth, args[0], args[1], mpInstallName, mpInstallPort, mpInstallMemory)
 		if err != nil {
 			return err
 		}
@@ -143,17 +137,14 @@ var modpackSyncCmd = &cobra.Command{
 	},
 }
 
-var (
-	mpExportFormat string
-	mpExportOut    string
-)
+var mpExportOut string
 
 var modpackExportCmd = &cobra.Command{
 	Use:   "export [instance-id]",
-	Short: "Export an instance as a modpack",
+	Short: "Export an instance as a Modrinth modpack",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		out, err := state.Modpack.Export(cmd.Context(), args[0], mpExportFormat, mpExportOut)
+		out, err := state.Modpack.Export(cmd.Context(), args[0], mpExportOut)
 		if err != nil {
 			return err
 		}
@@ -163,6 +154,5 @@ var modpackExportCmd = &cobra.Command{
 }
 
 func init() {
-	modpackExportCmd.Flags().StringVar(&mpExportFormat, "format", "modrinth", "Format: modrinth|curseforge")
 	modpackExportCmd.Flags().StringVar(&mpExportOut, "out", "", "Output path")
 }

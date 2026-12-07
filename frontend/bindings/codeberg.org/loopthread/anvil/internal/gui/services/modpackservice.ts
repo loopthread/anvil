@@ -12,8 +12,8 @@ import * as instance$0 from "../../core/instance/models.js";
 // @ts-ignore: Unused imports
 import * as modpack$0 from "../../core/modpack/models.js";
 
-export function Export(instanceID: string, format: string, out: string): $CancellablePromise<string> {
-    return $Call.ByID(2554943739, instanceID, format, out);
+export function Export(instanceID: string, out: string): $CancellablePromise<string> {
+    return $Call.ByID(2554943739, instanceID, out);
 }
 
 export function GetVersions(provider: string, projectID: string, mc: string, loader: string): $CancellablePromise<modpack$0.Version[] | null> {

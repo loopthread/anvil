@@ -263,10 +263,7 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 	return nil
 }
 
-func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string) (out string, err error) {
-	if format != "modrinth" && format != "curseforge" {
-		return "", fmt.Errorf("unsupported export format %q (use modrinth or curseforge)", format)
-	}
+func (m *Manager) Export(ctx context.Context, instanceID, outPath string) (out string, err error) {
 	in, err := m.InstanceMgr.Get(instanceID)
 	if err != nil {
 		return "", err
@@ -276,11 +273,7 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	if outPath == "" {
-		ext := "zip"
-		if format == "modrinth" {
-			ext = "mrpack"
-		}
-		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+"."+ext)
+		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+".mrpack")
 	}
 	os.MkdirAll(filepath.Dir(outPath), 0o755)
 	f, err := os.Create(outPath)
@@ -354,55 +347,31 @@ func (m *Manager) Export(ctx context.Context, instanceID, format, outPath string
 		}
 	}
 
-	// write index/manifest
-	if format == "modrinth" {
-		index := map[string]interface{}{
-			"formatVersion": 1,
-			"game":          "minecraft",
-			"versionId":     in.ModpackVersion,
-			"name":          in.Name,
-			"summary":       "",
-			"dependencies": map[string]string{
-				"minecraft": in.MCVersion,
-			},
-			"files": []interface{}{},
-		}
-		if in.Loader == instance.LoaderFabric {
-			index["dependencies"].(map[string]string)["fabric-loader"] = in.LoaderVersion
-		}
-		if in.Loader == instance.LoaderForge {
-			index["dependencies"].(map[string]string)["forge"] = in.LoaderVersion
-		}
-		b, _ := json.Marshal(index)
-		w, err := zw.Create("modrinth.index.json")
-		if err != nil {
-			return fail(err)
-		}
-		if _, err := w.Write(b); err != nil {
-			return fail(err)
-		}
-	} else {
-		manifest := map[string]interface{}{
-			"minecraft": map[string]interface{}{
-				"version": in.MCVersion,
-				"modLoaders": []map[string]interface{}{
-					{"id": string(in.Loader) + "-" + in.LoaderVersion, "primary": true},
-				},
-			},
-			"manifestType":    "minecraftModpack",
-			"manifestVersion": 1,
-			"name":            in.Name,
-			"files":           []interface{}{},
-			"overrides":       "overrides",
-		}
-		b, _ := json.Marshal(manifest)
-		w, err := zw.Create("manifest.json")
-		if err != nil {
-			return fail(err)
-		}
-		if _, err := w.Write(b); err != nil {
-			return fail(err)
-		}
+	// write the Modrinth index
+	index := map[string]interface{}{
+		"formatVersion": 1,
+		"game":          "minecraft",
+		"versionId":     in.ModpackVersion,
+		"name":          in.Name,
+		"summary":       "",
+		"dependencies": map[string]string{
+			"minecraft": in.MCVersion,
+		},
+		"files": []interface{}{},
+	}
+	if in.Loader == instance.LoaderFabric {
+		index["dependencies"].(map[string]string)["fabric-loader"] = in.LoaderVersion
+	}
+	if in.Loader == instance.LoaderForge {
+		index["dependencies"].(map[string]string)["forge"] = in.LoaderVersion
+	}
+	b, _ := json.Marshal(index)
+	w, err := zw.Create("modrinth.index.json")
+	if err != nil {
+		return fail(err)
+	}
+	if _, err := w.Write(b); err != nil {
+		return fail(err)
 	}
 	if err := zw.Close(); err != nil {
 		_ = f.Close()

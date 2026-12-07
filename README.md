@@ -8,7 +8,7 @@ A Prism Launcher-style manager for the **server** side of Minecraft.
 
 A shared Go core with a **Wails v3** desktop GUI and a **headless CLI** (Cobra).
 Manages vanilla, Fabric and Forge servers, Eclipse Temurin Java runtimes, and
-modpacks from CurseForge and Modrinth.
+modpacks from Modrinth.
 
 ## Features
 
@@ -23,8 +23,7 @@ modpacks from CurseForge and Modrinth.
 - **Live progress**: downloads, extraction, installs, backups and exports report
   progress with speed and ETA, and can be cancelled from the GUI or with Ctrl+C
   in the CLI.
-- **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`,
-  CurseForge zip).
+- **Modpacks**: search, install, update, sync and export (Modrinth `.mrpack`).
 - **Backups**: world zips, restore, and per-instance scheduled backups.
 - **RCON**: command palette, player management (kick/ban/op/whitelist), broadcasts.
 - **Logs**: live console with search and level filtering, persisted to disk,
@@ -72,16 +71,13 @@ anvil instance props set ID key=value
 anvil java list
 anvil java install [--major 8|11|17|21|25]
 anvil java remove ID
-anvil modpack search QUERY [--provider modrinth|curseforge] [--mc V] [--loader L] [--limit N]
-anvil modpack versions PROJECT-ID [--provider ...] [--mc V] [--loader L]
-anvil modpack install PROVIDER PROJECT-ID VERSION-ID [--name N] [--port N] [--memory MB]
+anvil modpack search QUERY [--mc V] [--loader L] [--limit N]
+anvil modpack versions PROJECT-ID [--mc V] [--loader L]
+anvil modpack install PROJECT-ID VERSION-ID [--name N] [--port N] [--memory MB]
 anvil modpack update INSTANCE-ID
 anvil modpack sync INSTANCE-ID
-anvil modpack export INSTANCE-ID [--format modrinth|curseforge] [--out PATH]
+anvil modpack export INSTANCE-ID [--out PATH]
 ```
-
-CurseForge commands require a `CURSEFORGE_API_KEY` environment variable;
-Modrinth works without a key.
 
 ## GUI
 
@@ -92,7 +88,7 @@ The desktop app mirrors the CLI, organized in four sections:
   command history); players (online list, kick/ban/op/whitelist, whitelist on/off/list);
   RCON transcript with quick commands and broadcasts; backups, scheduled backups,
   restore, crash reports; server.properties editor and config file browser.
-- **Modpacks** — search Modrinth/CurseForge, pick a version, install as a new
+- **Modpacks** — search Modrinth, pick a version, install as a new
   instance, then update/sync/export installed packs.
 - **Java** — list, install, update and remove the Temurin JREs Anvil uses.
 
