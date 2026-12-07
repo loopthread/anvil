@@ -10,6 +10,10 @@ A shared Go core with a **Wails v3** desktop GUI and a **headless CLI** (Cobra).
 Manages vanilla, Fabric and Forge servers, Eclipse Temurin Java runtimes, and
 modpacks from Modrinth.
 
+> **Early development:** Anvil is under active, fast-paced development and makes
+> no backwards-compatibility promises until the first release. APIs, data
+> formats and on-disk layouts may change without migration until then.
+
 ## Features
 
 - **One core**: the GUI and CLI are thin adapters over the same `internal/core` code.
