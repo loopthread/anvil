@@ -17,6 +17,9 @@ export function settingsDefaults(): AnvilSettings {
 interface SettingsState {
   values: AnvilSettings;
   dataDir: string;
+  savedDataDir: string;
+  defaultDataDir: string;
+  restartRequired: boolean;
   envCurseForgeKey: boolean;
   loaded: boolean;
   loading: boolean;
@@ -26,6 +29,9 @@ interface SettingsState {
 const state = reactive<SettingsState>({
   values: settingsDefaults(),
   dataDir: "",
+  savedDataDir: "",
+  defaultDataDir: "",
+  restartRequired: false,
   envCurseForgeKey: false,
   loaded: false,
   loading: false,
@@ -44,13 +50,16 @@ export function loadSettings(force = false): Promise<void> {
   state.loading = true;
   inflight = (async () => {
     try {
-      const [values, dataDir, envKey] = await Promise.all([
+      const [values, dataDirInfo, envKey] = await Promise.all([
         SettingsService.Get(),
-        SettingsService.DataDir(),
+        SettingsService.DataDirInfo(),
         SettingsService.EnvCurseForgeKey(),
       ]);
       state.values = values ?? settingsDefaults();
-      state.dataDir = dataDir ?? "";
+      state.dataDir = dataDirInfo?.Current ?? "";
+      state.savedDataDir = dataDirInfo?.Saved ?? "";
+      state.defaultDataDir = dataDirInfo?.Default ?? "";
+      state.restartRequired = !!dataDirInfo?.RestartRequired;
       state.envCurseForgeKey = !!envKey;
       state.error = "";
       state.loaded = true;
@@ -69,4 +78,24 @@ export async function saveSettings(next: AnvilSettings): Promise<AnvilSettings> 
   state.values = saved;
   state.loaded = true;
   return saved;
+}
+
+/** Refresh just the data-directory state after a location change. */
+export async function refreshDataDir(): Promise<void> {
+  const info = await SettingsService.DataDirInfo();
+  state.dataDir = info?.Current ?? "";
+  state.savedDataDir = info?.Saved ?? "";
+  state.defaultDataDir = info?.Default ?? "";
+  state.restartRequired = !!info?.RestartRequired;
+}
+
+/** Remember a data directory for the next start ("" restores the default). */
+export async function setDataDir(dir: string): Promise<void> {
+  await SettingsService.SetDataDir(dir);
+  await refreshDataDir();
+}
+
+/** Open the native folder picker; returns "" when cancelled. */
+export async function pickDataDir(): Promise<string> {
+  return (await SettingsService.PickDataDir()) ?? "";
 }

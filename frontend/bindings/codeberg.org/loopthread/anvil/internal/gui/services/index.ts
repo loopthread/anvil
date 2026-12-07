@@ -17,3 +17,7 @@ export {
     ProgressService,
     SettingsService
 };
+
+export type {
+    DataDirInfo
+} from "./models.js";

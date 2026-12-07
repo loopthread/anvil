@@ -23,7 +23,8 @@ type Paths struct {
 }
 
 // ResolveDataDir determines the data directory using the precedence:
-// 1. explicit flag value, 2. ANVIL_DATA_DIR env, 3. OS default.
+// 1. explicit flag value, 2. ANVIL_DATA_DIR env, 3. saved location setting,
+// 4. OS default.
 func ResolveDataDir(flagValue string) (string, error) {
 	if v := strings.TrimSpace(flagValue); v != "" {
 		return filepath.Abs(v)
@@ -31,6 +32,14 @@ func ResolveDataDir(flagValue string) (string, error) {
 	if v := strings.TrimSpace(os.Getenv("ANVIL_DATA_DIR")); v != "" {
 		return filepath.Abs(v)
 	}
+	if v := SavedDataDir(); v != "" {
+		return filepath.Abs(v)
+	}
+	return DefaultDataDir()
+}
+
+// DefaultDataDir is the OS user data directory for Anvil.
+func DefaultDataDir() (string, error) {
 	base := xdg.DataHome
 	if base == "" {
 		home, err := os.UserHomeDir()

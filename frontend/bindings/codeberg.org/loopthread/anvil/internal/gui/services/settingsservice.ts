@@ -14,11 +14,15 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as settings$0 from "../../core/settings/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
- * DataDir is where Anvil keeps instances, Java runtimes and backups.
+ * DataDirInfo reports the current and next-start data directories.
  */
-export function DataDir(): $CancellablePromise<string> {
-    return $Call.ByID(1605885738);
+export function DataDirInfo(): $CancellablePromise<$models.DataDirInfo> {
+    return $Call.ByID(3883460498);
 }
 
 /**
@@ -34,8 +38,24 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
 }
 
 /**
+ * PickDataDir opens the native folder picker and returns the chosen directory
+ * ("" when the user cancels).
+ */
+export function PickDataDir(): $CancellablePromise<string> {
+    return $Call.ByID(3974597101);
+}
+
+/**
  * Save persists the settings and applies them immediately.
  */
 export function Save(next: settings$0.Settings): $CancellablePromise<settings$0.Settings> {
     return $Call.ByID(438485310, next);
+}
+
+/**
+ * SetDataDir remembers dir for the next start. An empty dir restores the
+ * default. The directory is created and write-checked first.
+ */
+export function SetDataDir(dir: string): $CancellablePromise<void> {
+    return $Call.ByID(408894144, dir);
 }

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { Clipboard } from "@wailsio/runtime";
 import { errorMessage } from "../lib/api";
-import { loadSettings, saveSettings, useSettings } from "../lib/settings";
+import { loadSettings, pickDataDir, saveSettings, setDataDir, useSettings } from "../lib/settings";
 import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { clearJavaUpdates, startJavaUpdateChecks, stopJavaUpdateChecks } from "../lib/javaUpdates";
 import { toast } from "../lib/toast";
@@ -13,6 +13,8 @@ const store = useInstanceStore();
 const form = reactive({ ...settings.values });
 const saving = ref(false);
 const showKey = ref(false);
+const dirDraft = ref("");
+const applyingDir = ref(false);
 
 const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(settings.values));
 const envKeyNote = computed(() => settings.envCurseForgeKey && !form.CurseForgeAPIKey);
@@ -26,6 +28,7 @@ const loaders = [
 async function load() {
   await loadSettings();
   Object.assign(form, settings.values);
+  if (!dirDraft.value) dirDraft.value = settings.savedDataDir || settings.defaultDataDir;
 }
 
 async function save() {
@@ -58,6 +61,29 @@ async function copyDataDir() {
     toast("Data directory copied", "success");
   } catch {
     toast("Could not copy to the clipboard", "error");
+  }
+}
+
+async function browseDataDir() {
+  try {
+    const picked = await pickDataDir();
+    if (picked) dirDraft.value = picked;
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  }
+}
+
+async function applyDataDir() {
+  applyingDir.value = true;
+  try {
+    const target = dirDraft.value.trim();
+    await setDataDir(target === settings.defaultDataDir ? "" : target);
+    dirDraft.value = settings.savedDataDir || settings.defaultDataDir;
+    toast("Data directory saved. Restart Anvil to use it.", "success");
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    applyingDir.value = false;
   }
 }
 
@@ -163,6 +189,49 @@ onMounted(() => {
           <Icon name="save" :size="12" /> Copy
         </button>
       </div>
+      <div class="dir-edit">
+        <input
+          v-model="dirDraft"
+          class="grow"
+          spellcheck="false"
+          placeholder="Data directory path"
+        />
+        <button class="btn sm" @click="browseDataDir">
+          <Icon name="folder" :size="12" /> Browse…
+        </button>
+      </div>
+      <div class="row wrap">
+        <button
+          class="btn sm"
+          :disabled="dirDraft === settings.defaultDataDir"
+          @click="dirDraft = settings.defaultDataDir"
+        >
+          Use default
+        </button>
+        <button
+          class="btn sm primary"
+          :disabled="
+            applyingDir ||
+            !dirDraft.trim() ||
+            dirDraft.trim() === (settings.savedDataDir || settings.defaultDataDir)
+          "
+          @click="applyDataDir"
+        >
+          <span v-if="applyingDir" class="spinner" />
+          <Icon v-else name="save" :size="12" />
+          Apply location
+        </button>
+      </div>
+      <p v-if="settings.restartRequired" class="hint warn-hint small">
+        Restart Anvil to switch to
+        <span class="mono">{{ settings.savedDataDir || settings.defaultDataDir }}</span>. Running
+        servers stay in the current directory.
+      </p>
+      <p class="tiny muted">
+        The <span class="mono">--data-dir</span> flag and
+        <span class="mono">ANVIL_DATA_DIR</span> override this setting. Existing files are not
+        moved.
+      </p>
     </section>
 
     <div class="actions">
@@ -237,6 +306,16 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+.dir-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.warn-hint {
+  border-color: rgba(255, 202, 107, 0.35);
+  background: rgba(255, 202, 107, 0.06);
+  color: #ffca6b;
 }
 .dir {
   flex: 1;
