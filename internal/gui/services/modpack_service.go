@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/modpack"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/modpack"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )

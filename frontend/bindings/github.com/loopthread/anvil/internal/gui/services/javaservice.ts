@@ -18,19 +18,19 @@ import * as java$0 from "../../core/java/models.js";
  * CheckUpdates reports which installed runtimes have a newer Temurin release.
  */
 export function CheckUpdates(): $CancellablePromise<java$0.UpdateInfo[] | null> {
-    return $Call.ByID(2612204664);
+    return $Call.ByID(4264935303);
 }
 
 export function Install(major: number): $CancellablePromise<java$0.Runtime> {
-    return $Call.ByID(3850980305, major);
+    return $Call.ByID(2171992, major);
 }
 
 export function List(): $CancellablePromise<java$0.Runtime[] | null> {
-    return $Call.ByID(2163896862);
+    return $Call.ByID(2845422601);
 }
 
 export function Remove(id: string): $CancellablePromise<void> {
-    return $Call.ByID(1194678534, id);
+    return $Call.ByID(2656457669, id);
 }
 
 /**
@@ -38,5 +38,5 @@ export function Remove(id: string): $CancellablePromise<void> {
  * The boolean reports whether a newer release was actually installed.
  */
 export function Update(major: number): $CancellablePromise<[java$0.Runtime, boolean]> {
-    return $Call.ByID(906169979, major);
+    return $Call.ByID(364938172, major);
 }

@@ -3,8 +3,8 @@ package services
 import (
 	"context"
 
-	"codeberg.org/loopthread/anvil/internal/core/backup"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/backup"
+	"github.com/loopthread/anvil/internal/state"
 )
 
 type BackupService struct{}

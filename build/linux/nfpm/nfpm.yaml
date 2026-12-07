@@ -12,7 +12,7 @@ priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "Minecraft server manager"
 vendor: "loopthread"
-homepage: "https://codeberg.org/loopthread/anvil"
+homepage: "https://github.com/loopthread/anvil"
 license: "MIT"
 release: "1"
 

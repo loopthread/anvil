@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/archive"
-	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/download"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/archive"
+	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 // Runtime represents an installed Java runtime. There is one runtime per Java

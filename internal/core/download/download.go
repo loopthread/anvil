@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 // ToFile downloads url into dest. Data is written to dest+".part" first and

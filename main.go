@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"codeberg.org/loopthread/anvil/internal/cli"
+	"github.com/loopthread/anvil/internal/cli"
 )
 
 func main() {

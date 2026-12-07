@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"codeberg.org/loopthread/anvil/internal/core/store"
+	"github.com/loopthread/anvil/internal/core/store"
 )
 
 func TestRepositoryModpackRoundTrip(t *testing.T) {

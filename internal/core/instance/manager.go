@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/java"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/rcon"
-	"codeberg.org/loopthread/anvil/internal/core/serverproc"
+	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/java"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/rcon"
+	"github.com/loopthread/anvil/internal/core/serverproc"
 
 	"github.com/google/uuid"
 )

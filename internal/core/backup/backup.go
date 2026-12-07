@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/archive"
-	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/events"
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/serverproc"
+	"github.com/loopthread/anvil/internal/core/archive"
+	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/serverproc"
 )
 
 // Backup describes a stored world backup.

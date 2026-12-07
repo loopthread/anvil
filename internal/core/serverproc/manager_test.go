@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/procreg"
+	"github.com/loopthread/anvil/internal/core/procreg"
 )
 
 // TestHelperProcess is re-executed as a child process by TestStopExternal.

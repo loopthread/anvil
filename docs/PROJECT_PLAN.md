@@ -11,7 +11,7 @@
 
 | Area | Decision |
 |---|---|
-| Module | `codeberg.org/loopthread/anvil` |
+| Module | `github.com/loopthread/anvil` |
 | GUI | Vue 3 + TypeScript + Vite on Wails v3 |
 | CLI | One binary: `anvil`, `anvil gui`, `anvil instance\|java\|modpack …` |
 | Loaders | Vanilla, Fabric, Forge via their official installers |

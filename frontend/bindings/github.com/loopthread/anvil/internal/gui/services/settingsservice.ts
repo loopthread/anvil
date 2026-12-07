@@ -22,11 +22,11 @@ import * as $models from "./models.js";
  * DataDirInfo reports the current and next-start data directories.
  */
 export function DataDirInfo(): $CancellablePromise<$models.DataDirInfo> {
-    return $Call.ByID(3883460498);
+    return $Call.ByID(45982743);
 }
 
 export function Get(): $CancellablePromise<settings$0.Settings> {
-    return $Call.ByID(2670262701);
+    return $Call.ByID(1219592672);
 }
 
 /**
@@ -34,14 +34,14 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
  * ("" when the user cancels).
  */
 export function PickDataDir(): $CancellablePromise<string> {
-    return $Call.ByID(3974597101);
+    return $Call.ByID(1031278284);
 }
 
 /**
  * Save persists the settings and applies them immediately.
  */
 export function Save(next: settings$0.Settings): $CancellablePromise<settings$0.Settings> {
-    return $Call.ByID(438485310, next);
+    return $Call.ByID(15501057, next);
 }
 
 /**
@@ -49,5 +49,5 @@ export function Save(next: settings$0.Settings): $CancellablePromise<settings$0.
  * default. The directory is created and write-checked first.
  */
 export function SetDataDir(dir: string): $CancellablePromise<void> {
-    return $Call.ByID(408894144, dir);
+    return $Call.ByID(750215787, dir);
 }

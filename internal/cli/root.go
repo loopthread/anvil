@@ -7,8 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"codeberg.org/loopthread/anvil/internal/cli/commands"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/cli/commands"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/spf13/cobra"
 )

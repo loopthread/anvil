@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/download"
-	"codeberg.org/loopthread/anvil/internal/core/java"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/java"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {

@@ -11,11 +11,11 @@ import (
 	"regexp"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/fsutil"
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/modmeta"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"github.com/loopthread/anvil/internal/core/fsutil"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/modmeta"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/safepath"
 )
 
 // ImportSummary describes a completed local import.

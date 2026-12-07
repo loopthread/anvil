@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/config"
-	"codeberg.org/loopthread/anvil/internal/core/settings"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/settings"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )

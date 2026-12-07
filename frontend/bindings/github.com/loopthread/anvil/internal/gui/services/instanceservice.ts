@@ -15,116 +15,116 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as instance$0 from "../../core/instance/models.js";
 
 export function Ban(id: string, player: string, reason: string): $CancellablePromise<void> {
-    return $Call.ByID(3889307186, id, player, reason);
+    return $Call.ByID(75907763, id, player, reason);
 }
 
 export function CrashReportContent(id: string, path: string): $CancellablePromise<string> {
-    return $Call.ByID(2899288527, id, path);
+    return $Call.ByID(1378262832, id, path);
 }
 
 export function CrashReports(id: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3913618055, id);
+    return $Call.ByID(3784932508, id);
 }
 
 export function CreateInstance(req: instance$0.CreateRequest): $CancellablePromise<instance$0.Instance> {
-    return $Call.ByID(4100049230, req);
+    return $Call.ByID(3922572357, req);
 }
 
 export function DeleteInstance(id: string, deleteFiles: boolean): $CancellablePromise<void> {
-    return $Call.ByID(852389649, id, deleteFiles);
+    return $Call.ByID(3197936246, id, deleteFiles);
 }
 
 export function Deop(id: string, player: string): $CancellablePromise<void> {
-    return $Call.ByID(3112070617, id, player);
+    return $Call.ByID(28845502, id, player);
 }
 
 export function Kick(id: string, player: string, reason: string): $CancellablePromise<void> {
-    return $Call.ByID(3006853259, id, player, reason);
+    return $Call.ByID(2103870328, id, player, reason);
 }
 
 export function ListInstances(): $CancellablePromise<instance$0.Instance[] | null> {
-    return $Call.ByID(964563259);
+    return $Call.ByID(3492167218);
 }
 
 export function Logs(id: string, n: number): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3665863722, id, n);
+    return $Call.ByID(4008501061, id, n);
 }
 
 export function LogsFiltered(id: string, query: string, n: number): $CancellablePromise<string[] | null> {
-    return $Call.ByID(1508118005, id, query, n);
+    return $Call.ByID(186501974, id, query, n);
 }
 
 /**
  * MCVersions returns Minecraft versions from Mojang's manifest, newest first.
  */
 export function MCVersions(): $CancellablePromise<instance$0.MCVersion[] | null> {
-    return $Call.ByID(2070202252);
+    return $Call.ByID(3683598627);
 }
 
 export function Op(id: string, player: string): $CancellablePromise<void> {
-    return $Call.ByID(3755037230, id, player);
+    return $Call.ByID(133926057, id, player);
 }
 
 export function Pardon(id: string, player: string): $CancellablePromise<void> {
-    return $Call.ByID(1516544913, id, player);
+    return $Call.ByID(768096162, id, player);
 }
 
 export function Players(id: string): $CancellablePromise<instance$0.PlayerList> {
-    return $Call.ByID(828775245, id);
+    return $Call.ByID(316734620, id);
 }
 
 export function RCONCommand(id: string, cmd: string): $CancellablePromise<string> {
-    return $Call.ByID(3745991268, id, cmd);
+    return $Call.ByID(3436779097, id, cmd);
 }
 
 export function RestartInstance(id: string): $CancellablePromise<void> {
-    return $Call.ByID(4111158995, id);
+    return $Call.ByID(1623635454, id);
 }
 
 export function SaveAll(id: string): $CancellablePromise<void> {
-    return $Call.ByID(550001455, id);
+    return $Call.ByID(2716206430, id);
 }
 
 export function Say(id: string, msg: string): $CancellablePromise<void> {
-    return $Call.ByID(1539108644, id, msg);
+    return $Call.ByID(2962990113, id, msg);
 }
 
 export function SendCommand(id: string, cmd: string): $CancellablePromise<void> {
-    return $Call.ByID(289844128, id, cmd);
+    return $Call.ByID(498059565, id, cmd);
 }
 
 export function StartInstance(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3561679888, id);
+    return $Call.ByID(1831778777, id);
 }
 
 export function Stats(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
-    return $Call.ByID(4142778608, id);
+    return $Call.ByID(2111656741, id);
 }
 
 export function Status(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
-    return $Call.ByID(996257987, id);
+    return $Call.ByID(1901795648, id);
 }
 
 export function StopInstance(id: string): $CancellablePromise<void> {
-    return $Call.ByID(911323518, id);
+    return $Call.ByID(1406311345, id);
 }
 
 export function WhitelistAdd(id: string, player: string): $CancellablePromise<void> {
-    return $Call.ByID(1072338557, id, player);
+    return $Call.ByID(390206902, id, player);
 }
 
 export function WhitelistList(id: string): $CancellablePromise<string> {
-    return $Call.ByID(3158608458, id);
+    return $Call.ByID(3237946779, id);
 }
 
 export function WhitelistOff(id: string): $CancellablePromise<void> {
-    return $Call.ByID(1767584347, id);
+    return $Call.ByID(1468532304, id);
 }
 
 export function WhitelistOn(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2450241047, id);
+    return $Call.ByID(2445876910, id);
 }
 
 export function WhitelistRemove(id: string, player: string): $CancellablePromise<void> {
-    return $Call.ByID(1247122266, id, player);
+    return $Call.ByID(635839743, id, player);
 }

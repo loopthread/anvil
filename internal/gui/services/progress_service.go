@@ -1,6 +1,6 @@
 package services
 
-import "codeberg.org/loopthread/anvil/internal/state"
+import "github.com/loopthread/anvil/internal/state"
 
 // ProgressService exposes control over running operations to the frontend.
 type ProgressService struct{}

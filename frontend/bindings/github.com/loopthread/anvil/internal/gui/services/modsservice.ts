@@ -18,33 +18,33 @@ import * as mods$0 from "../../core/mods/models.js";
  * Add copies mod jars into the instance.
  */
 export function Add(instanceID: string, paths: string[] | null): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3526551454, instanceID, paths);
+    return $Call.ByID(66486791, instanceID, paths);
 }
 
 /**
  * List returns the instance's mods, identified through Modrinth when possible.
  */
 export function List(instanceID: string): $CancellablePromise<mods$0.Entry[] | null> {
-    return $Call.ByID(2014005907, instanceID);
+    return $Call.ByID(3434054276, instanceID);
 }
 
 /**
  * PickFiles opens the native file picker for mod jars.
  */
 export function PickFiles(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3697241073);
+    return $Call.ByID(1951851648);
 }
 
 /**
  * Remove deletes a mod file.
  */
 export function Remove(instanceID: string, file: string): $CancellablePromise<void> {
-    return $Call.ByID(3053510743, instanceID, file);
+    return $Call.ByID(220097196, instanceID, file);
 }
 
 /**
  * SetEnabled toggles a mod by renaming it between .jar and .jar.disabled.
  */
 export function SetEnabled(instanceID: string, file: string, enabled: boolean): $CancellablePromise<void> {
-    return $Call.ByID(3258113810, instanceID, file, enabled);
+    return $Call.ByID(98454005, instanceID, file, enabled);
 }

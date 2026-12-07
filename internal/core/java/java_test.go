@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/config"
 )
 
 func testManager(t *testing.T) *Manager {

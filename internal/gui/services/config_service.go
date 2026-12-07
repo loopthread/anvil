@@ -1,9 +1,9 @@
 package services
 
 import (
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/serverfiles"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/serverfiles"
+	"github.com/loopthread/anvil/internal/state"
 )
 
 // ConfigService exposes instance configuration files to the Wails frontend.

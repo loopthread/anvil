@@ -1,4 +1,4 @@
-module codeberg.org/loopthread/anvil
+module github.com/loopthread/anvil
 
 go 1.26.0
 

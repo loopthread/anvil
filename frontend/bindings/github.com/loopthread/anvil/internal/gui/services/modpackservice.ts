@@ -13,67 +13,67 @@ import * as instance$0 from "../../core/instance/models.js";
 import * as modpack$0 from "../../core/modpack/models.js";
 
 export function Export(instanceID: string, out: string): $CancellablePromise<string> {
-    return $Call.ByID(2554943739, instanceID, out);
+    return $Call.ByID(740178714, instanceID, out);
 }
 
 export function GetVersions(provider: string, projectID: string, mc: string, loader: string): $CancellablePromise<modpack$0.Version[] | null> {
-    return $Call.ByID(3621515558, provider, projectID, mc, loader);
+    return $Call.ByID(2874135157, provider, projectID, mc, loader);
 }
 
 /**
  * ImportPrism creates an instance from a Prism Launcher instance.
  */
 export function ImportPrism(dir: string, name: string, port: number, memory: number, skipClientOnly: boolean): $CancellablePromise<[instance$0.Instance, modpack$0.ImportSummary]> {
-    return $Call.ByID(1245438465, dir, name, port, memory, skipClientOnly);
+    return $Call.ByID(1191343342, dir, name, port, memory, skipClientOnly);
 }
 
 /**
  * ImportServerPack creates an instance from a server pack zip.
  */
 export function ImportServerPack(path: string, name: string, port: number, memory: number, mcVersion: string, loader: instance$0.LoaderKind, loaderVersion: string): $CancellablePromise<[instance$0.Instance, modpack$0.ImportSummary]> {
-    return $Call.ByID(2078069450, path, name, port, memory, mcVersion, loader, loaderVersion);
+    return $Call.ByID(22727423, path, name, port, memory, mcVersion, loader, loaderVersion);
 }
 
 /**
  * InspectPrism summarises a Prism instance before importing it.
  */
 export function InspectPrism(dir: string): $CancellablePromise<modpack$0.PrismInfo> {
-    return $Call.ByID(870587776, dir);
+    return $Call.ByID(4225540549, dir);
 }
 
 /**
  * InspectServerPack summarises a server pack before importing it.
  */
 export function InspectServerPack(path: string): $CancellablePromise<modpack$0.ServerPackInfo> {
-    return $Call.ByID(3372958405, path);
+    return $Call.ByID(2653958486, path);
 }
 
 export function Install(provider: string, projectID: string, versionID: string, name: string, port: number, memory: number): $CancellablePromise<instance$0.Instance> {
-    return $Call.ByID(4126289272, provider, projectID, versionID, name, port, memory);
+    return $Call.ByID(1694646039, provider, projectID, versionID, name, port, memory);
 }
 
 /**
  * PickPrismInstance opens the folder picker for a Prism Launcher instance.
  */
 export function PickPrismInstance(): $CancellablePromise<string> {
-    return $Call.ByID(871306866);
+    return $Call.ByID(4232751229);
 }
 
 /**
  * PickServerPack opens the file picker for a server pack zip.
  */
 export function PickServerPack(): $CancellablePromise<string> {
-    return $Call.ByID(2204363286);
+    return $Call.ByID(2752292155);
 }
 
 export function Search(provider: string, query: string, mc: string, loader: string, limit: number): $CancellablePromise<modpack$0.Project[] | null> {
-    return $Call.ByID(2127396961, provider, query, mc, loader, limit);
+    return $Call.ByID(1569753104, provider, query, mc, loader, limit);
 }
 
 export function Sync(instanceID: string): $CancellablePromise<void> {
-    return $Call.ByID(3490213058, instanceID);
+    return $Call.ByID(614151023, instanceID);
 }
 
 export function Update(instanceID: string): $CancellablePromise<[modpack$0.Version, boolean]> {
-    return $Call.ByID(3447495516, instanceID);
+    return $Call.ByID(1777036717, instanceID);
 }

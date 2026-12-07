@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/spf13/cobra"
 )

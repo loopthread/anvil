@@ -6,9 +6,9 @@ import (
 	"embed"
 	"log"
 
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/gui/services"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/gui/services"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )

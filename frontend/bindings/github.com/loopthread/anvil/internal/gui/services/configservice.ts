@@ -21,40 +21,40 @@ import * as serverfiles$0 from "../../core/serverfiles/models.js";
  * ListFiles lists a directory inside the instance's server directory.
  */
 export function ListFiles(id: string, rel: string): $CancellablePromise<serverfiles$0.Entry[] | null> {
-    return $Call.ByID(3149598751, id, rel);
+    return $Call.ByID(590649658, id, rel);
 }
 
 /**
  * PropertySchema describes the known server.properties keys for the editor.
  */
 export function PropertySchema(): $CancellablePromise<instance$0.PropertySpec[] | null> {
-    return $Call.ByID(2783919778);
+    return $Call.ByID(2395824957);
 }
 
 /**
  * ReadFile reads a text file from the instance's server directory.
  */
 export function ReadFile(id: string, rel: string): $CancellablePromise<serverfiles$0.Content> {
-    return $Call.ByID(3762819290, id, rel);
+    return $Call.ByID(3624580145, id, rel);
 }
 
 /**
  * SaveServerProperties writes the document back to disk.
  */
 export function SaveServerProperties(id: string, doc: instance$0.PropertiesDoc): $CancellablePromise<void> {
-    return $Call.ByID(2011146991, id, doc);
+    return $Call.ByID(32550664, id, doc);
 }
 
 /**
  * ServerProperties returns the parsed server.properties document.
  */
 export function ServerProperties(id: string): $CancellablePromise<instance$0.PropertiesDoc> {
-    return $Call.ByID(2757392634, id);
+    return $Call.ByID(1804507629, id);
 }
 
 /**
  * WriteFile replaces a text file in the instance's server directory.
  */
 export function WriteFile(id: string, rel: string, text: string): $CancellablePromise<void> {
-    return $Call.ByID(1672918809, id, rel, text);
+    return $Call.ByID(638083864, id, rel, text);
 }

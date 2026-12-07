@@ -3,7 +3,7 @@
 ## Project
 
 Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
-Module path: `codeberg.org/loopthread/anvil`.
+Module path: `github.com/loopthread/anvil`.
 
 ## Compatibility
 

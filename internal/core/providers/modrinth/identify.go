@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"codeberg.org/loopthread/anvil/internal/core/modpack"
+	"github.com/loopthread/anvil/internal/core/modpack"
 )
 
 // IdentifyFiles matches local mod jars to Modrinth versions by SHA1.

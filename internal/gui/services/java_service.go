@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"codeberg.org/loopthread/anvil/internal/core/java"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/java"
+	"github.com/loopthread/anvil/internal/state"
 )
 
 // JavaService exposes Java runtime management to the Wails frontend.

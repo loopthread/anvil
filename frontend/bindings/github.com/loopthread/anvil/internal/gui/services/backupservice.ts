@@ -10,21 +10,21 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as backup$0 from "../../core/backup/models.js";
 
 export function Create(instanceID: string): $CancellablePromise<backup$0.Backup> {
-    return $Call.ByID(2343936796, instanceID);
+    return $Call.ByID(3710528275, instanceID);
 }
 
 export function Delete(backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(2313866659, backupPath);
+    return $Call.ByID(1744670688, backupPath);
 }
 
 export function List(instanceID: string): $CancellablePromise<backup$0.Backup[] | null> {
-    return $Call.ByID(4210778112, instanceID);
+    return $Call.ByID(1605078219, instanceID);
 }
 
 export function Restore(instanceID: string, backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(80445978, instanceID, backupPath);
+    return $Call.ByID(2217663699, instanceID, backupPath);
 }
 
 export function SetBackupInterval(instanceID: string, hours: number): $CancellablePromise<void> {
-    return $Call.ByID(2652259875, instanceID, hours);
+    return $Call.ByID(1618235946, instanceID, hours);
 }

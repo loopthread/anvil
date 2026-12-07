@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 func TestFormatBytes(t *testing.T) {

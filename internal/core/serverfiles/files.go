@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"github.com/loopthread/anvil/internal/core/safepath"
 )
 
 const (

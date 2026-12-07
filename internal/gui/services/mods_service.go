@@ -3,8 +3,8 @@ package services
 import (
 	"fmt"
 
-	"codeberg.org/loopthread/anvil/internal/core/mods"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/mods"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )

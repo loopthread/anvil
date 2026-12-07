@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/events"
 )
 
 func drain(ch <-chan events.Event) []Event {

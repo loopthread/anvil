@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/events"
 )
 
 // Kind identifies the operation a task belongs to. The frontend uses it to

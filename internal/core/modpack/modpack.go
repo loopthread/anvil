@@ -3,8 +3,8 @@ package modpack
 import (
 	"context"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 type ProviderKind string

@@ -15,5 +15,5 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * reports a canceled state through its progress events.
  */
 export function Cancel(taskID: string): $CancellablePromise<void> {
-    return $Call.ByID(1755707331, taskID);
+    return $Call.ByID(2796990420, taskID);
 }

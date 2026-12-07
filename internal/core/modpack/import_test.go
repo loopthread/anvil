@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/instance"
 )
 
 func makeZip(t *testing.T, entries map[string]string) string {

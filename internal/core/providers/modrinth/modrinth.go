@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/download"
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/modpack"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/modpack"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/safepath"
 )
 
 type Provider struct{}

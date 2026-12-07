@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/modpack"
-	"codeberg.org/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/modpack"
+	"github.com/loopthread/anvil/internal/core/progress"
 )
 
 type stubProvider struct {

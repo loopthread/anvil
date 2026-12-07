@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/progress"
-	"codeberg.org/loopthread/anvil/internal/core/safepath"
+	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/safepath"
 )
 
 // Extract unpacks src into dest, choosing the format from the file name.

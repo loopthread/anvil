@@ -3,7 +3,7 @@ package instance
 import (
 	"path/filepath"
 
-	"codeberg.org/loopthread/anvil/internal/core/serverfiles"
+	"github.com/loopthread/anvil/internal/core/serverfiles"
 )
 
 // ListServerFiles lists a directory inside an instance's server directory.

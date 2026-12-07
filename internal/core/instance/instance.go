@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/config"
 )
 
 // LoaderKind enumerates supported server loaders.

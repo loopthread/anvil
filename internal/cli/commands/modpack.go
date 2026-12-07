@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"codeberg.org/loopthread/anvil/internal/core/instance"
-	"codeberg.org/loopthread/anvil/internal/core/modpack"
-	"codeberg.org/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/modpack"
+	"github.com/loopthread/anvil/internal/state"
 
 	"github.com/spf13/cobra"
 )

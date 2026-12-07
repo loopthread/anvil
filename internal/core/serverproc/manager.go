@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/loopthread/anvil/internal/core/events"
-	"codeberg.org/loopthread/anvil/internal/core/procreg"
+	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/procreg"
 
 	"github.com/shirou/gopsutil/v4/process"
 )
