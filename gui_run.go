@@ -30,6 +30,7 @@ func runGUI() {
 			application.NewService(&services.BackupService{}),
 			application.NewService(&services.JavaService{}),
 			application.NewService(&services.ProgressService{}),
+			application.NewService(&services.SettingsService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

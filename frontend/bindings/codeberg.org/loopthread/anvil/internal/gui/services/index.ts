@@ -7,11 +7,13 @@ import * as InstanceService from "./instanceservice.js";
 import * as JavaService from "./javaservice.js";
 import * as ModpackService from "./modpackservice.js";
 import * as ProgressService from "./progressservice.js";
+import * as SettingsService from "./settingsservice.js";
 export {
     BackupService,
     ConfigService,
     InstanceService,
     JavaService,
     ModpackService,
-    ProgressService
+    ProgressService,
+    SettingsService
 };

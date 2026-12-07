@@ -1,0 +1,198 @@
+// Package settings loads and saves Anvil's global configuration
+// (config.toml in the data directory).
+package settings
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Settings is the global configuration. It is stored as a flat TOML document.
+type Settings struct {
+	CurseForgeAPIKey string
+	DefaultPort      int
+	DefaultMemoryMB  int
+	DefaultLoader    string
+	DefaultMCVersion string
+	CheckJavaUpdates bool
+}
+
+var loaders = []string{"vanilla", "fabric", "forge"}
+
+// Defaults returns the settings used when nothing is configured.
+func Defaults() Settings {
+	return Settings{
+		DefaultPort:      25565,
+		DefaultMemoryMB:  2048,
+		DefaultLoader:    "vanilla",
+		CheckJavaUpdates: true,
+	}
+}
+
+// Normalize clamps values into usable ranges.
+func (s Settings) Normalize() Settings {
+	if s.DefaultPort < 1 || s.DefaultPort > 65535 {
+		s.DefaultPort = 25565
+	}
+	if s.DefaultMemoryMB < 512 {
+		s.DefaultMemoryMB = 2048
+	}
+	validLoader := false
+	for _, l := range loaders {
+		if s.DefaultLoader == l {
+			validLoader = true
+			break
+		}
+	}
+	if !validLoader {
+		s.DefaultLoader = "vanilla"
+	}
+	s.DefaultMCVersion = strings.TrimSpace(s.DefaultMCVersion)
+	return s
+}
+
+// Load reads path, returning defaults when it does not exist. Unknown keys are
+// ignored.
+func Load(path string) (Settings, error) {
+	s := Defaults()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return s, nil
+		}
+		return s, err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		key, raw, ok := parseLine(line)
+		if !ok {
+			continue
+		}
+		switch key {
+		case "curseforge_api_key":
+			if v, ok := parseString(raw); ok {
+				s.CurseForgeAPIKey = v
+			}
+		case "default_port":
+			if v, err := strconv.Atoi(raw); err == nil {
+				s.DefaultPort = v
+			}
+		case "default_memory_mb":
+			if v, err := strconv.Atoi(raw); err == nil {
+				s.DefaultMemoryMB = v
+			}
+		case "default_loader":
+			if v, ok := parseString(raw); ok {
+				s.DefaultLoader = v
+			}
+		case "default_mc_version":
+			if v, ok := parseString(raw); ok {
+				s.DefaultMCVersion = v
+			}
+		case "check_java_updates":
+			switch raw {
+			case "true":
+				s.CheckJavaUpdates = true
+			case "false":
+				s.CheckJavaUpdates = false
+			}
+		}
+	}
+	return s.Normalize(), nil
+}
+
+// Save writes the settings to path.
+func (s Settings) Save(path string) error {
+	s = s.Normalize()
+	var b strings.Builder
+	b.WriteString("# Anvil settings. Managed by the Settings page.\n")
+	fmt.Fprintf(&b, "curseforge_api_key = %s\n", quote(s.CurseForgeAPIKey))
+	fmt.Fprintf(&b, "default_port = %d\n", s.DefaultPort)
+	fmt.Fprintf(&b, "default_memory_mb = %d\n", s.DefaultMemoryMB)
+	fmt.Fprintf(&b, "default_loader = %s\n", quote(s.DefaultLoader))
+	fmt.Fprintf(&b, "default_mc_version = %s\n", quote(s.DefaultMCVersion))
+	fmt.Fprintf(&b, "check_java_updates = %t\n", s.CheckJavaUpdates)
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// parseLine splits "key = value # comment" into its parts.
+func parseLine(line string) (key, raw string, ok bool) {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return "", "", false
+	}
+	idx := strings.Index(line, "=")
+	if idx < 0 {
+		return "", "", false
+	}
+	key = strings.TrimSpace(line[:idx])
+	raw = strings.TrimSpace(line[idx+1:])
+	if cut := indexUnquoted(raw, '#'); cut >= 0 {
+		raw = strings.TrimSpace(raw[:cut])
+	}
+	if key == "" || raw == "" {
+		return "", "", false
+	}
+	return key, raw, true
+}
+
+func indexUnquoted(s string, want byte) int {
+	inString := false
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case escaped:
+			escaped = false
+		case c == '\\' && inString:
+			escaped = true
+		case c == '"':
+			inString = !inString
+		case c == want && !inString:
+			return i
+		}
+	}
+	return -1
+}
+
+// parseString decodes a TOML basic string. It only accepts double-quoted
+// values; everything else is rejected.
+func parseString(raw string) (string, bool) {
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return "", false
+	}
+	v, err := strconv.Unquote(raw)
+	if err != nil {
+		return "", false
+	}
+	return v, true
+}
+
+// quote encodes a TOML basic string.
+func quote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if r < 0x20 {
+				fmt.Fprintf(&b, `\u%04X`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}

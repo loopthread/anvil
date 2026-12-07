@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from "vue";
 import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { CreateRequest, Instance } from "../lib/api";
 import { loadMCVersions, useInstanceStore } from "../lib/store";
+import { loadSettings, useSettings } from "../lib/settings";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
@@ -30,8 +31,15 @@ const form = reactive({
 });
 
 onMounted(async () => {
-  await loadMCVersions();
-  if (!form.mc && store.mcVersions.length) form.mc = store.mcVersions[0];
+  await Promise.all([loadMCVersions(), loadSettings()]);
+  const s = useSettings().values;
+  form.port = s.DefaultPort;
+  form.memory = s.DefaultMemoryMB;
+  if (loaderOptions.some((l) => l.value === s.DefaultLoader)) {
+    form.loader = s.DefaultLoader as LoaderKind;
+  }
+  if (s.DefaultMCVersion) form.mc = s.DefaultMCVersion;
+  else if (!form.mc && store.mcVersions.length) form.mc = store.mcVersions[0];
 });
 
 async function submit() {

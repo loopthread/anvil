@@ -11,6 +11,7 @@ import DashboardView from "./views/DashboardView.vue";
 import InstancesView from "./views/InstancesView.vue";
 import ModpacksView from "./views/ModpacksView.vue";
 import JavaView from "./views/JavaView.vue";
+import SettingsView from "./views/SettingsView.vue";
 import Icon from "./components/Icon.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
@@ -22,10 +23,12 @@ import {
   startJavaUpdateChecks,
   stopJavaUpdateChecks,
 } from "./lib/javaUpdates";
+import { loadSettings, useSettings } from "./lib/settings";
 
-type Tab = "dashboard" | "instances" | "modpacks" | "java";
+type Tab = "dashboard" | "instances" | "modpacks" | "java" | "settings";
 
 const store = useInstanceStore();
+const settings = useSettings();
 const tab = ref<Tab>("dashboard");
 
 const tabs: { id: Tab; label: string; icon: string }[] = [
@@ -33,6 +36,7 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "instances", label: "Instances", icon: "server" },
   { id: "modpacks", label: "Modpacks", icon: "package" },
   { id: "java", label: "Java", icon: "coffee" },
+  { id: "settings", label: "Settings", icon: "settings" },
 ];
 
 const titles: Record<Tab, { title: string; sub: string }> = {
@@ -40,6 +44,7 @@ const titles: Record<Tab, { title: string; sub: string }> = {
   instances: { title: "Instances", sub: "Create, run and manage your Minecraft servers." },
   modpacks: { title: "Modpacks", sub: "Search, install and keep modpacks in sync." },
   java: { title: "Java", sub: "The Temurin runtimes Anvil uses to run servers." },
+  settings: { title: "Settings", sub: "Defaults, API keys and update checks." },
 };
 
 const current = computed(() => titles[tab.value]);
@@ -54,7 +59,8 @@ let onFocus: (() => void) | null = null;
 
 onMounted(async () => {
   initProgressEvents();
-  startJavaUpdateChecks();
+  await loadSettings();
+  if (settings.values.CheckJavaUpdates) startJavaUpdateChecks();
   await refreshInstances();
   startPolling();
   onFocus = () => {
@@ -155,7 +161,8 @@ onUnmounted(() => {
         />
         <InstancesView v-else-if="tab === 'instances'" />
         <ModpacksView v-else-if="tab === 'modpacks'" />
-        <JavaView v-else />
+        <JavaView v-else-if="tab === 'java'" />
+        <SettingsView v-else />
       </div>
     </main>
 

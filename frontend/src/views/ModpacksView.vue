@@ -10,6 +10,7 @@ import {
   useInstanceStore,
 } from "../lib/store";
 import { toast } from "../lib/toast";
+import { loadSettings, useSettings } from "../lib/settings";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
 import Modal from "../components/Modal.vue";
@@ -49,8 +50,12 @@ const exportState = reactive({
 
 const installed = computed(() => store.instances.filter((i) => i.ModpackID));
 
-onMounted(() => {
+onMounted(async () => {
   loadMCVersions();
+  await loadSettings();
+  const s = useSettings().values;
+  installPort.value = s.DefaultPort;
+  installMemory.value = s.DefaultMemoryMB;
 });
 
 const loaders = [

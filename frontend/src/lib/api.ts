@@ -5,8 +5,9 @@ import * as BackupService from "../../bindings/codeberg.org/loopthread/anvil/int
 import * as JavaService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/javaservice";
 import * as ConfigService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/configservice";
 import * as ProgressService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/progressservice";
+import * as SettingsService from "../../bindings/codeberg.org/loopthread/anvil/internal/gui/services/settingsservice";
 
-export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService };
+export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService, SettingsService };
 
 export { LoaderKind } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/instance/models";
 export type {
@@ -27,6 +28,7 @@ export type {
   Version as ModpackVersion,
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";
 export type { Runtime as JavaRuntime, UpdateInfo as JavaUpdateInfo } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/java/models";
+export type { Settings as AnvilSettings } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/settings/models";
 
 /** Turn whatever the backend threw into a readable one-line message. */
 export function errorMessage(e: unknown): string {

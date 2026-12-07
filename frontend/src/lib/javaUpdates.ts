@@ -5,6 +5,7 @@
 import { reactive } from "vue";
 import { JavaService, errorMessage } from "./api";
 import type { JavaUpdateInfo } from "./api";
+import { useSettings } from "./settings";
 
 const CHECK_INTERVAL = 30 * 60 * 1000;
 // Ignore repeated triggers (mount, focus, ...) inside this window.
@@ -36,6 +37,7 @@ export function availableJavaUpdates(): JavaUpdateInfo[] {
 
 /** Refresh update info. Concurrent calls share one request. */
 export function checkJavaUpdates(force = false): Promise<void> {
+  if (!force && !useSettings().values.CheckJavaUpdates) return Promise.resolve();
   if (inflight) {
     // A forced check after an update must not reuse stale in-flight results.
     return force ? inflight.then(() => checkJavaUpdates(true)) : inflight;
@@ -74,4 +76,10 @@ export function stopJavaUpdateChecks(): void {
     window.clearInterval(timer);
     timer = undefined;
   }
+}
+
+/** Drop known update info (used when automatic checks are turned off). */
+export function clearJavaUpdates(): void {
+  state.byMajor = {};
+  state.checkedAt = 0;
 }

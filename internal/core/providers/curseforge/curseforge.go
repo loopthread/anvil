@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"codeberg.org/loopthread/anvil/internal/core/download"
 	"codeberg.org/loopthread/anvil/internal/core/instance"
@@ -21,15 +22,29 @@ import (
 )
 
 type Provider struct {
-	APIKey string
+	mu     sync.RWMutex
+	apiKey string
 }
 
-func New(apiKey string) *Provider { return &Provider{APIKey: apiKey} }
+func New(apiKey string) *Provider { return &Provider{apiKey: apiKey} }
+
+// SetAPIKey updates the key used for subsequent requests.
+func (p *Provider) SetAPIKey(key string) {
+	p.mu.Lock()
+	p.apiKey = key
+	p.mu.Unlock()
+}
+
+func (p *Provider) key() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.apiKey
+}
 
 func (p *Provider) ID() modpack.ProviderKind { return modpack.ProviderCurseForge }
 
 func (p *Provider) headers(req *http.Request) {
-	req.Header.Set("x-api-key", p.APIKey)
+	req.Header.Set("x-api-key", p.key())
 	req.Header.Set("Accept", "application/json")
 }
 
