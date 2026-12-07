@@ -21,10 +21,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # The GUI service layer pulls in Wails' GTK/WebKit Linux dependencies, so
+      # CI checks the shared core, CLI, state and the headless entrypoint.
       - name: Vet
-        run: go vet -tags server ./...
+        run: go vet -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...
       - name: Test
-        run: go test -tags server ./...
+        run: go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...
       - name: Build headless binary
         run: go build -tags server -o anvil-server .
 
