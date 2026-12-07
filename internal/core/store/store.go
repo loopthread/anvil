@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS instances (
 	memory_mb INTEGER NOT NULL DEFAULT 2048,
 	modpack_id TEXT NOT NULL DEFAULT '',
 	modpack_version TEXT NOT NULL DEFAULT '',
+	modpack_name TEXT NOT NULL DEFAULT '',
+	modpack_version_name TEXT NOT NULL DEFAULT '',
 	backup_interval_hours INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
@@ -88,6 +90,8 @@ CREATE TABLE IF NOT EXISTS download_cache (
 	for _, stmt := range []string{
 		"ALTER TABLE instances ADD COLUMN modpack_id TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE instances ADD COLUMN modpack_version TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE instances ADD COLUMN modpack_name TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE instances ADD COLUMN modpack_version_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE instances ADD COLUMN backup_interval_hours INTEGER NOT NULL DEFAULT 0",
 	} {
 		_, _ = db.Exec(stmt)

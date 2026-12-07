@@ -31,6 +31,8 @@ type CreateRequest struct {
 	SkipServerInstall bool
 	ModpackID         string
 	ModpackVersion    string
+	ModpackName       string
+	ModpackVersionName string
 }
 
 type Manager struct {
@@ -192,6 +194,8 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 		MemoryMB:       req.MemoryMB,
 		ModpackID:      req.ModpackID,
 		ModpackVersion: req.ModpackVersion,
+		ModpackName:    req.ModpackName,
+		ModpackVersionName: req.ModpackVersionName,
 		CreatedAt:      time.Now().UTC(),
 		UpdatedAt:      time.Now().UTC(),
 	}

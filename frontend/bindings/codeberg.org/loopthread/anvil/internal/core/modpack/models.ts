@@ -62,6 +62,7 @@ export enum ProviderKind {
  */
 export interface ServerPackInfo {
     "Name": string;
+    "Version": string;
     "MCVersion": string;
     "Loader": instance$0.LoaderKind;
     "LoaderVersion": string;

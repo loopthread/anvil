@@ -80,3 +80,23 @@ func (p *Provider) IdentifyFiles(ctx context.Context, sha1s []string) (map[strin
 	}
 	return out, nil
 }
+
+// ProjectName returns a Modrinth project's display title.
+func (p *Provider) ProjectName(ctx context.Context, projectID string) (string, error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.modrinth.com/v2/project/"+projectID, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("modrinth project status %d", resp.StatusCode)
+	}
+	var project struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&project); err != nil {
+		return "", err
+	}
+	return project.Title, nil
+}

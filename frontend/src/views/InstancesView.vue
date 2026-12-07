@@ -19,7 +19,8 @@ const filtered = computed(() => {
       i.Name.toLowerCase().includes(q) ||
       i.ID.toLowerCase().includes(q) ||
       i.MCVersion.toLowerCase().includes(q) ||
-      i.Loader.toLowerCase().includes(q),
+      i.Loader.toLowerCase().includes(q) ||
+      (i.ModpackName ?? "").toLowerCase().includes(q),
   );
 });
 
@@ -73,8 +74,11 @@ watch(
               <strong class="truncate">{{ i.Name }}</strong>
               <StatusBadge :running="isRunning(i.ID)" />
             </div>
-            <div class="inst-sub">
-              {{ i.MCVersion }} · {{ i.Loader }} · :{{ i.Port }}
+            <div class="inst-sub">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
+            <div v-if="i.ModpackName || i.ModpackID" class="inst-sub pack-sub">
+              <Icon name="package" :size="10" />
+              {{ i.ModpackName || "Modpack" }}
+              <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
             </div>
           </li>
         </ul>
@@ -186,6 +190,13 @@ watch(
   margin-top: 0.15rem;
   color: var(--muted);
   font-size: 0.72rem;
+}
+.pack-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-dim);
+  min-width: 0;
 }
 .detail-pane {
   min-width: 0;

@@ -93,6 +93,11 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if loader == "" {
 		loader = instance.LoaderVanilla
 	}
+	packName := m.projectName(ctx, kind, projectID)
+	versionName := v.Name
+	if versionName == "" {
+		versionName = v.Version
+	}
 	task := m.Progress.Start(ctx, progress.KindModpackInstall, "Installing modpack “"+name+"”", "")
 	defer func() { task.End(err) }()
 	ctx = task.Ctx(ctx)
@@ -106,6 +111,8 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 		SkipServerInstall: true,
 		ModpackID:         projectID,
 		ModpackVersion:    v.ID,
+		ModpackName:       packName,
+		ModpackVersionName: versionName,
 	}, task)
 	if err != nil {
 		return instance.Instance{}, err
@@ -196,7 +203,15 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (v Version, upd
 		return Version{}, false, err
 	}
 	// update instance record
-	if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, ver.ID); err != nil {
+	packName := in.ModpackName
+	if packName == "" {
+		packName = m.projectName(ctx, p.ID(), in.ModpackID)
+	}
+	versionName := ver.Name
+	if versionName == "" {
+		versionName = ver.Version
+	}
+	if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, ver.ID, packName, versionName); err != nil {
 		return Version{}, false, err
 	}
 	in.ModpackVersion = ver.ID
@@ -245,9 +260,6 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 			return fmt.Errorf("no versions available for modpack %s", in.ModpackID)
 		}
 		v = versions[0]
-		if err := m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID); err != nil {
-			return err
-		}
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	task.Stage("Clearing old mods")
@@ -260,7 +272,29 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 	if err := p.Install(ctx, serverDir, v, task); err != nil {
 		return err
 	}
-	return nil
+	packName := in.ModpackName
+	if packName == "" {
+		packName = m.projectName(ctx, p.ID(), in.ModpackID)
+	}
+	versionName := v.Name
+	if versionName == "" {
+		versionName = v.Version
+	}
+	return m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID, packName, versionName)
+}
+
+// projectName resolves a project's display name, falling back to its id.
+func (m *Manager) projectName(ctx context.Context, kind ProviderKind, id string) string {
+	p, err := m.provider(kind)
+	if err != nil {
+		return id
+	}
+	if namer, ok := p.(ProjectNamer); ok {
+		if name, err := namer.ProjectName(ctx, id); err == nil && name != "" {
+			return name
+		}
+	}
+	return id
 }
 
 func (m *Manager) Export(ctx context.Context, instanceID, outPath string) (out string, err error) {

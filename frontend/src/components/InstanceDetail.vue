@@ -112,7 +112,7 @@ watch(
           <span class="mono tiny muted id">{{ instance.ID }}</span>
         </div>
         <div class="chips">
-          <span class="chip"><Icon name="package" :size="11" /> {{ instance.MCVersion }}</span>
+          <span class="chip"><Icon name="package" :size="11" /> Minecraft {{ instance.MCVersion }}</span>
           <span class="chip">
             {{ instance.Loader }}
             <template v-if="instance.LoaderVersion"> {{ instance.LoaderVersion }}</template>
@@ -121,9 +121,14 @@ watch(
           <span class="chip">RCON {{ instance.RCONPort }}</span>
           <span class="chip">{{ instance.MemoryMB }} MB</span>
           <span class="chip mono tiny">{{ instance.JavaID || "auto Java" }}</span>
-          <span v-if="instance.ModpackID" class="chip">
-            Modpack {{ instance.ModpackID }}
-            <template v-if="instance.ModpackVersion"> @ {{ instance.ModpackVersion }}</template>
+          <span
+            v-if="instance.ModpackName || instance.ModpackID"
+            class="chip"
+            :title="instance.ModpackID ? `${instance.ModpackID} @ ${instance.ModpackVersion}` : 'Imported pack'"
+          >
+            <Icon name="archive" :size="11" />
+            {{ instance.ModpackName || "Modpack" }}
+            <template v-if="instance.ModpackVersionName"> {{ instance.ModpackVersionName }}</template>
           </span>
         </div>
         <div v-if="running" class="live-row">

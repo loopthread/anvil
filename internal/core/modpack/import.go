@@ -43,6 +43,7 @@ type PrismInfo struct {
 // ServerPackInfo describes a server pack zip.
 type ServerPackInfo struct {
 	Name              string
+	Version           string
 	MCVersion         string
 	Loader            instance.LoaderKind
 	LoaderVersion     string
@@ -168,6 +169,7 @@ func (m *Manager) ImportPrism(ctx context.Context, dir, name string, port, memor
 		Port:              port,
 		MemoryMB:          memory,
 		SkipServerInstall: true,
+		ModpackName:       info.Name,
 	}, task)
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, err
@@ -374,6 +376,10 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 	info.HasManifest = hasManifest
 	if hasManifest {
 		info.MCVersion = manifest.Minecraft.Version
+		info.Version = manifest.Version
+		if manifest.Name != "" {
+			info.Name = manifest.Name
+		}
 		chosen := ""
 		for _, ml := range manifest.Minecraft.ModLoaders {
 			if chosen == "" || ml.Primary {
@@ -547,6 +553,8 @@ func (m *Manager) ImportServerPack(ctx context.Context, zipPath, name string, po
 		Port:              port,
 		MemoryMB:          memory,
 		SkipServerInstall: true,
+		ModpackName:       info.Name,
+		ModpackVersionName: info.Version,
 	}, task)
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, err

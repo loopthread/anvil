@@ -73,6 +73,8 @@ async function submit() {
       SkipServerInstall: false,
       ModpackID: "",
       ModpackVersion: "",
+      ModpackName: "",
+      ModpackVersionName: "",
     };
     const created = await InstanceService.CreateInstance(req);
     toast(`Instance “${created.Name}” created`, "success");

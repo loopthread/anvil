@@ -177,6 +177,9 @@ async function doImport() {
 
       <div v-if="pack" class="detected">
         <div class="detected-row"><span class="muted">Minecraft</span><strong>{{ pack.MCVersion || "unknown" }}</strong></div>
+        <div v-if="pack.Version" class="detected-row">
+          <span class="muted">Pack version</span><strong>{{ pack.Version }}</strong>
+        </div>
         <div class="detected-row">
           <span class="muted">Loader</span>
           <strong>{{ pack.Loader }} {{ pack.LoaderVersion }}</strong>

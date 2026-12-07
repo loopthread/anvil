@@ -20,7 +20,9 @@ const store = useInstanceStore();
 const busy = ref<Record<string, string>>({});
 
 const stoppedCount = computed(() => store.instances.length - runningCount.value);
-const modpackCount = computed(() => store.instances.filter((i) => i.ModpackID).length);
+const modpackCount = computed(
+  () => store.instances.filter((i) => i.ModpackID || i.ModpackName).length,
+);
 
 async function act(id: string, kind: "start" | "stop" | "restart") {
   busy.value[id] = kind;
@@ -92,7 +94,11 @@ async function act(id: string, kind: "start" | "stop" | "restart") {
           <strong class="truncate">{{ i.Name }}</strong>
           <StatusBadge :running="isRunning(i.ID)" />
         </div>
-        <div class="inst-meta">{{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
+        <div class="inst-meta">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
+        <div v-if="i.ModpackName || i.ModpackID" class="inst-meta pack-meta">
+          {{ i.ModpackName || "Modpack" }}
+          <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
+        </div>
         <div v-if="isRunning(i.ID)" class="inst-stats">
           <span>{{ formatDuration(statusOf(i.ID).started_at) }}</span>
           <span>CPU {{ (statsOf(i.ID).cpu_percent ?? 0).toFixed(1) }}%</span>
@@ -228,6 +234,12 @@ async function act(id: string, kind: "start" | "stop" | "restart") {
 .inst-meta {
   color: var(--muted);
   font-size: 0.76rem;
+}
+.pack-meta {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .inst-stats {
   display: flex;

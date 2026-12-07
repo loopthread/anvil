@@ -12,6 +12,8 @@ export interface CreateRequest {
     "SkipServerInstall": boolean;
     "ModpackID": string;
     "ModpackVersion": string;
+    "ModpackName": string;
+    "ModpackVersionName": string;
 }
 
 /**
@@ -30,6 +32,8 @@ export interface Instance {
     "MemoryMB": number;
     "ModpackID": string;
     "ModpackVersion": string;
+    "ModpackName": string;
+    "ModpackVersionName": string;
     "BackupIntervalHours": number;
     "CreatedAt": string;
     "UpdatedAt": string;

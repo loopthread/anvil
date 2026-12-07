@@ -229,7 +229,11 @@ mc_version = %q
 loader = %q
 loader_version = %q
 port = %d
-`, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port)
+modpack_id = %q
+modpack_name = %q
+modpack_version = %q
+modpack_version_name = %q
+`, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port, in.ModpackID, in.ModpackName, in.ModpackVersion, in.ModpackVersionName)
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 

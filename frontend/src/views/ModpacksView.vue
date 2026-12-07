@@ -54,7 +54,9 @@ const exportState = reactive({
   result: "",
 });
 
-const installed = computed(() => store.instances.filter((i) => i.ModpackID));
+const installed = computed(() =>
+  store.instances.filter((i) => i.ModpackID || i.ModpackName),
+);
 
 onMounted(async () => {
   loadMCVersions();
@@ -299,18 +301,33 @@ async function doExport() {
               <strong>{{ i.Name }}</strong>
               <StatusBadge :running="isRunning(i.ID)" />
             </div>
-            <span class="tiny muted mono">
-              {{ i.ModpackID }}<template v-if="i.ModpackVersion"> @ {{ i.ModpackVersion }}</template>
-              · updated {{ timeAgo(i.UpdatedAt) }}
+            <span class="tiny muted pack-meta">
+              <span class="meta"><span class="meta-label">Minecraft</span> {{ i.MCVersion }}</span>
+              <span class="meta">
+                <span class="meta-label">Modpack</span>
+                {{ i.ModpackName || i.ModpackID }}
+                <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
+              </span>
+              <span class="meta"><span class="meta-label">Updated</span> {{ timeAgo(i.UpdatedAt) }}</span>
             </span>
           </div>
           <div class="row wrap">
-            <button class="btn xs" :disabled="!!busy[i.ID]" @click="update(i.ID)">
+            <button
+              class="btn xs"
+              :disabled="!!busy[i.ID] || !i.ModpackID"
+              :title="i.ModpackID ? '' : 'Imported packs are not linked to a provider'"
+              @click="update(i.ID)"
+            >
               <span v-if="busy[i.ID] === 'update'" class="spinner" />
               <Icon v-else name="refresh" :size="11" />
               Update
             </button>
-            <button class="btn xs" :disabled="!!busy[i.ID]" @click="sync(i.ID)">
+            <button
+              class="btn xs"
+              :disabled="!!busy[i.ID] || !i.ModpackID"
+              :title="i.ModpackID ? '' : 'Imported packs are not linked to a provider'"
+              @click="sync(i.ID)"
+            >
               <Icon name="restart" :size="11" /> Sync
             </button>
             <button class="btn xs" @click="openExport(i.ID, i.Name)">
@@ -519,6 +536,19 @@ async function doExport() {
 }
 .mi-progress {
   flex-basis: 100%;
+}
+.pack-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.7rem;
+}
+.meta-label {
+  color: var(--muted);
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.62rem;
+  margin-right: 0.15rem;
 }
 .import-card {
   display: flex;

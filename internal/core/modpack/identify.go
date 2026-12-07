@@ -16,3 +16,9 @@ type IdentifiedFile struct {
 type FileIdentifier interface {
 	IdentifyFiles(ctx context.Context, sha1s []string) (map[string]IdentifiedFile, error)
 }
+
+// ProjectNamer is implemented by providers that can resolve a project's
+// display name.
+type ProjectNamer interface {
+	ProjectName(ctx context.Context, projectID string) (string, error)
+}
