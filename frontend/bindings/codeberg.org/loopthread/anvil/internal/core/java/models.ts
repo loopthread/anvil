@@ -21,3 +21,14 @@ export interface Runtime {
     "Arch": string;
     "Path": string;
 }
+
+/**
+ * UpdateInfo describes the update state of one installed runtime.
+ */
+export interface UpdateInfo {
+    "RuntimeID": string;
+    "Major": number;
+    "Current": string;
+    "Latest": string;
+    "Available": boolean;
+}

@@ -268,3 +268,47 @@ func TestUpdateInstallsNewerRelease(t *testing.T) {
 		t.Fatalf("lib content = %q, %v", b, err)
 	}
 }
+
+func TestCheckUpdates(t *testing.T) {
+	m := testManager(t)
+	m.Paths.Cache = t.TempDir()
+	installed := makeRuntimeArchive(t, "jdk-21.0.1-jre", map[string]string{"bin/" + binaryName(): "java"})
+	if _, err := m.installArchive(context.Background(), installed, 21, "21.0.1", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	m.apiBase = fakeAdoptium(t, "jdk-21.0.2", "").URL
+	updates, err := m.CheckUpdates(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 1 {
+		t.Fatalf("got %d updates, want 1", len(updates))
+	}
+	u := updates[0]
+	if !u.Available || u.Latest != "21.0.2" || u.Current != "21.0.1" || u.Major != 21 || u.RuntimeID != "temurin-21" {
+		t.Fatalf("unexpected update info: %+v", u)
+	}
+
+	// The second check must come from the cache: point the API at a dead URL.
+	m.apiBase = "http://127.0.0.1:1"
+	if _, err := m.CheckUpdates(context.Background()); err != nil {
+		t.Fatalf("second check should use the cached release: %v", err)
+	}
+}
+
+func TestCheckUpdatesNoneAvailable(t *testing.T) {
+	m := testManager(t)
+	m.Paths.Cache = t.TempDir()
+	installed := makeRuntimeArchive(t, "jdk-21.0.2-jre", map[string]string{"bin/" + binaryName(): "java"})
+	if _, err := m.installArchive(context.Background(), installed, 21, "21.0.2", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	m.apiBase = fakeAdoptium(t, "jdk-21.0.2", "").URL
+	updates, err := m.CheckUpdates(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 1 || updates[0].Available {
+		t.Fatalf("unexpected update info: %+v", updates)
+	}
+}

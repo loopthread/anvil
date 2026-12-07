@@ -68,10 +68,26 @@ type Manager struct {
 
 	mu    sync.Mutex
 	locks map[int]*sync.Mutex
+
+	releaseMu sync.Mutex
+	releases  map[int]cachedRelease
+}
+
+// releaseTTL keeps periodic update checks from hitting Adoptium constantly.
+const releaseTTL = 10 * time.Minute
+
+type cachedRelease struct {
+	rel release
+	at  time.Time
 }
 
 func NewManager(paths config.Paths, prog *progress.Manager) *Manager {
-	return &Manager{Paths: paths, Progress: prog, locks: map[int]*sync.Mutex{}}
+	return &Manager{
+		Paths:    paths,
+		Progress: prog,
+		locks:    map[int]*sync.Mutex{},
+		releases: map[int]cachedRelease{},
+	}
 }
 
 func (m *Manager) adoptiumBase() string {
@@ -141,11 +157,53 @@ func (m *Manager) EnsureWith(ctx context.Context, major int, task *progress.Task
 		defer func() { task.End(err) }()
 	}
 	ctx = task.Ctx(ctx)
-	rel, err := m.latestRelease(ctx, major, task)
+	rel, err := m.latestRelease(ctx, major, task, false)
 	if err != nil {
 		return Runtime{}, err
 	}
 	return m.download(ctx, major, rel, task)
+}
+
+// UpdateInfo describes the update state of one installed runtime.
+type UpdateInfo struct {
+	RuntimeID string
+	Major     int
+	Current   string
+	Latest    string
+	Available bool
+}
+
+// CheckUpdates compares installed runtimes with the latest Temurin releases.
+// Results are cached briefly, so it is cheap to call periodically. If some
+// majors cannot be checked (for example offline) the others are still
+// returned; an error is only reported when nothing could be checked.
+func (m *Manager) CheckUpdates(ctx context.Context) ([]UpdateInfo, error) {
+	rts, err := m.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UpdateInfo, 0, len(rts))
+	var firstErr error
+	for _, rt := range rts {
+		rel, err := m.latestRelease(ctx, rt.Major, nil, false)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		out = append(out, UpdateInfo{
+			RuntimeID: rt.ID,
+			Major:     rt.Major,
+			Current:   rt.Version,
+			Latest:    rel.version,
+			Available: rel.version != rt.Version,
+		})
+	}
+	if firstErr != nil && len(out) == 0 {
+		return nil, firstErr
+	}
+	return out, nil
 }
 
 // Update checks the latest Temurin release for major and reinstalls the runtime
@@ -157,7 +215,7 @@ func (m *Manager) Update(ctx context.Context, major int) (rt Runtime, updated bo
 	task := m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Checking Java %d updates", major), "")
 	defer func() { task.End(err) }()
 	ctx = task.Ctx(ctx)
-	rel, err := m.latestRelease(ctx, major, task)
+	rel, err := m.latestRelease(ctx, major, task, true)
 	if err != nil {
 		return Runtime{}, false, err
 	}
@@ -302,7 +360,16 @@ func cleanVersion(name string) string {
 }
 
 // latestRelease resolves the newest Temurin JRE for major from Adoptium.
-func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.Task) (release, error) {
+// Results are cached for releaseTTL unless force is set.
+func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.Task, force bool) (release, error) {
+	if !force {
+		m.releaseMu.Lock()
+		cached, ok := m.releases[major]
+		m.releaseMu.Unlock()
+		if ok && time.Since(cached.at) < releaseTTL {
+			return cached.rel, nil
+		}
+	}
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "mac"
@@ -344,7 +411,11 @@ func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.T
 	}
 	a := assets[0]
 	pkg := a.Binaries[0].Package
-	return release{version: cleanVersion(a.ReleaseName), file: pkg.Name, link: pkg.Link, checksum: pkg.Checksum}, nil
+	rel := release{version: cleanVersion(a.ReleaseName), file: pkg.Name, link: pkg.Link, checksum: pkg.Checksum}
+	m.releaseMu.Lock()
+	m.releases[major] = cachedRelease{rel: rel, at: time.Now()}
+	m.releaseMu.Unlock()
+	return rel, nil
 }
 
 // download fetches rel and installs it into the runtime slot for major.

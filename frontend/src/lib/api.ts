@@ -26,7 +26,7 @@ export type {
   Project as ModpackProject,
   Version as ModpackVersion,
 } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/modpack/models";
-export type { Runtime as JavaRuntime } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/java/models";
+export type { Runtime as JavaRuntime, UpdateInfo as JavaUpdateInfo } from "../../bindings/codeberg.org/loopthread/anvil/internal/core/java/models";
 
 /** Turn whatever the backend threw into a readable one-line message. */
 export function errorMessage(e: unknown): string {

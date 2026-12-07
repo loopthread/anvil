@@ -15,6 +15,11 @@ func (s *JavaService) List() ([]java.Runtime, error) {
 	return state.Java.List()
 }
 
+// CheckUpdates reports which installed runtimes have a newer Temurin release.
+func (s *JavaService) CheckUpdates() ([]java.UpdateInfo, error) {
+	return state.Java.CheckUpdates(context.Background())
+}
+
 func (s *JavaService) Install(major int) (java.Runtime, error) {
 	return state.Java.Ensure(context.Background(), major)
 }

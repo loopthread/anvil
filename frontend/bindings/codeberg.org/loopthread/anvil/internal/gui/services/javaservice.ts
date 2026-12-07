@@ -14,6 +14,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as java$0 from "../../core/java/models.js";
 
+/**
+ * CheckUpdates reports which installed runtimes have a newer Temurin release.
+ */
+export function CheckUpdates(): $CancellablePromise<java$0.UpdateInfo[] | null> {
+    return $Call.ByID(2612204664);
+}
+
 export function Install(major: number): $CancellablePromise<java$0.Runtime> {
     return $Call.ByID(3850980305, major);
 }

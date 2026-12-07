@@ -16,6 +16,12 @@ import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
 import ActivityDock from "./components/ActivityDock.vue";
 import { initProgressEvents } from "./lib/progress";
+import {
+  availableJavaUpdates,
+  checkJavaUpdates,
+  startJavaUpdateChecks,
+  stopJavaUpdateChecks,
+} from "./lib/javaUpdates";
 
 type Tab = "dashboard" | "instances" | "modpacks" | "java";
 
@@ -37,6 +43,7 @@ const titles: Record<Tab, { title: string; sub: string }> = {
 };
 
 const current = computed(() => titles[tab.value]);
+const javaUpdateCount = computed(() => availableJavaUpdates().length);
 
 function openInstance(id: string) {
   store.selectedId = id;
@@ -47,14 +54,19 @@ let onFocus: (() => void) | null = null;
 
 onMounted(async () => {
   initProgressEvents();
+  startJavaUpdateChecks();
   await refreshInstances();
   startPolling();
-  onFocus = () => refreshInstances(false);
+  onFocus = () => {
+    refreshInstances(false);
+    void checkJavaUpdates();
+  };
   window.addEventListener("focus", onFocus);
 });
 
 onUnmounted(() => {
   stopPolling();
+  stopJavaUpdateChecks();
   if (onFocus) window.removeEventListener("focus", onFocus);
 });
 </script>
@@ -96,6 +108,13 @@ onUnmounted(() => {
           <span>{{ t.label }}</span>
           <span v-if="t.id === 'instances' && store.instances.length" class="nav-count">
             {{ store.instances.length }}
+          </span>
+          <span
+            v-if="t.id === 'java' && javaUpdateCount"
+            class="nav-count update"
+            :title="`${javaUpdateCount} Java update${javaUpdateCount === 1 ? '' : 's'} available`"
+          >
+            {{ javaUpdateCount }}
           </span>
         </button>
       </nav>
@@ -230,6 +249,11 @@ onUnmounted(() => {
   color: var(--muted);
   font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
+}
+.nav-count.update {
+  background: rgba(232, 163, 61, 0.16);
+  border: 1px solid rgba(232, 163, 61, 0.4);
+  color: var(--primary);
 }
 .side-foot {
   margin-top: auto;

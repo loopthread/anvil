@@ -4,8 +4,11 @@ import { JavaService, errorMessage } from "../lib/api";
 import type { JavaRuntime } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
+import { checkJavaUpdates, useJavaUpdates } from "../lib/javaUpdates";
 import Icon from "../components/Icon.vue";
 import TaskProgress from "../components/TaskProgress.vue";
+
+const javaUpdates = useJavaUpdates();
 
 const runtimes = ref<JavaRuntime[]>([]);
 const loading = ref(true);
@@ -19,6 +22,10 @@ const majors = [8, 11, 17, 21, 25];
 
 const installedMajors = computed(() => new Set(runtimes.value.map((r) => r.Major)));
 const selectedInstalled = computed(() => installedMajors.value.has(major.value));
+
+function updateFor(rt: JavaRuntime) {
+  return javaUpdates.byMajor[rt.Major];
+}
 
 async function load() {
   loading.value = true;
@@ -39,6 +46,7 @@ async function install() {
     const rt = await JavaService.Install(major.value);
     toast(`Installed Java ${rt.Major} (${rt.Vendor})`, "success");
     await load();
+    await checkJavaUpdates(true);
   } catch (e) {
     error.value = errorMessage(e);
     toast(error.value, "error");
@@ -61,6 +69,7 @@ async function remove(rt: JavaRuntime) {
     await JavaService.Remove(rt.ID);
     toast("Runtime removed", "success");
     await load();
+    await checkJavaUpdates(true);
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
@@ -78,6 +87,7 @@ async function update(rt: JavaRuntime) {
       toast(`Java ${result.Major} ${result.Version} is already up to date`, "info");
     }
     await load();
+    await checkJavaUpdates(true);
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
@@ -85,7 +95,10 @@ async function update(rt: JavaRuntime) {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  void checkJavaUpdates();
+});
 </script>
 
 <template>
@@ -150,7 +163,16 @@ onMounted(load);
         <div class="runtime-main">
           <span class="java-badge">Java {{ rt.Major || "?" }}</span>
           <div class="runtime-info">
-            <strong>{{ rt.Vendor }} {{ rt.Version }}</strong>
+            <div class="row wrap version-row">
+              <strong>{{ rt.Vendor }} {{ rt.Version }}</strong>
+              <span
+                v-if="updateFor(rt)?.Available"
+                class="badge warn tiny"
+                :title="`Latest Temurin release: ${updateFor(rt)?.Latest}`"
+              >
+                Update available
+              </span>
+            </div>
             <span class="mono tiny muted path" :title="rt.Path">{{ rt.Path }}</span>
             <span class="tiny muted">{{ rt.Arch }} · {{ rt.ID }}</span>
           </div>
@@ -158,8 +180,13 @@ onMounted(load);
         <div class="row wrap">
           <button
             class="btn xs"
+            :class="{ primary: updateFor(rt)?.Available }"
             :disabled="!!removing || !!updating"
-            title="Reinstall this runtime from the latest Temurin release"
+            :title="
+              updateFor(rt)?.Available
+                ? `Update to ${updateFor(rt)?.Latest}`
+                : 'Reinstall this runtime from the latest Temurin release'
+            "
             @click="update(rt)"
           >
             <span v-if="updating === rt.ID" class="spinner" />
@@ -266,6 +293,9 @@ onMounted(load);
 .runtime-info strong {
   font-size: 0.82rem;
   font-weight: 600;
+}
+.version-row {
+  gap: 0.4rem;
 }
 .path {
   max-width: min(52vw, 560px);
