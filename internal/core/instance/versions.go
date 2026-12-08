@@ -10,7 +10,9 @@ import (
 	"github.com/loopthread/anvil/internal/core/httpx"
 )
 
-const versionManifestURL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+// versionManifestURL is Mojang's version manifest. It is a variable so tests
+// can point it at a local server.
+var versionManifestURL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
 
 // MCVersion is a Minecraft version listed in Mojang's version manifest.
 type MCVersion struct {

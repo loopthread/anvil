@@ -7,6 +7,47 @@ import (
 	"github.com/loopthread/anvil/internal/core/store"
 )
 
+func TestRepositoryBackupIntervalAndDelete(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	repo := NewRepository(db)
+
+	for _, in := range []Instance{
+		{ID: "b", Name: "Beta", MCVersion: "1.20.1", Loader: LoaderVanilla},
+		{ID: "a", Name: "Alpha", MCVersion: "1.20.1", Loader: LoaderVanilla},
+	} {
+		if err := repo.Create(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := repo.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != "a" || list[1].ID != "b" {
+		t.Fatalf("List is not sorted by name: %+v", list)
+	}
+	if err := repo.SetBackupInterval("a", 6); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BackupIntervalHours != 6 {
+		t.Fatalf("BackupIntervalHours = %d, want 6", got.BackupIntervalHours)
+	}
+	if err := repo.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get("a"); err == nil {
+		t.Fatal("deleted instance is still readable")
+	}
+}
+
 func TestRepositoryModpackRoundTrip(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
