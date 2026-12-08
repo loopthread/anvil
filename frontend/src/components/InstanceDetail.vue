@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
 import { formatDuration } from "../lib/format";
@@ -98,6 +98,28 @@ async function setTab(id: Tab) {
   if (!(await canNavigate())) return;
   tab.value = id;
 }
+
+function onTabKey(e: KeyboardEvent) {
+  const list = tabs.value;
+  const idx = list.findIndex((t) => t.id === tab.value);
+  if (idx < 0) return;
+  let next = -1;
+  if (e.key === "ArrowRight") next = (idx + 1) % list.length;
+  else if (e.key === "ArrowLeft") next = (idx - 1 + list.length) % list.length;
+  else if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = list.length - 1;
+  else return;
+  e.preventDefault();
+  const target = list[next];
+  if (!target) return;
+  void setTab(target.id).then(() => {
+    nextTick(() => {
+      if (tab.value === target.id) {
+        document.getElementById(`instance-tab-${target.id}`)?.focus();
+      }
+    });
+  });
+}
 </script>
 
 <template>
@@ -167,19 +189,29 @@ async function setTab(id: Tab) {
       compact
     />
 
-    <nav class="tabs">
+    <div class="tabs" role="tablist" aria-label="Instance sections" @keydown="onTabKey">
       <button
         v-for="t in tabs"
+        :id="`instance-tab-${t.id}`"
         :key="t.id"
+        role="tab"
+        :aria-selected="tab === t.id"
+        :aria-controls="`instance-panel-${t.id}`"
+        :tabindex="tab === t.id ? 0 : -1"
         :class="{ active: tab === t.id }"
         @click="setTab(t.id)"
       >
         <Icon :name="t.icon" :size="13" />
         {{ t.label }}
       </button>
-    </nav>
+    </div>
 
-    <div class="tab-body">
+    <div
+      class="tab-body"
+      role="tabpanel"
+      :id="`instance-panel-${tab}`"
+      :aria-labelledby="`instance-tab-${tab}`"
+    >
       <ConsolePanel v-if="tab === 'console'" :instance-id="instance.ID" />
       <ModsPanel v-else-if="tab === 'mods'" :instance-id="instance.ID" />
       <PlayersPanel v-else-if="tab === 'players'" :instance-id="instance.ID" />
