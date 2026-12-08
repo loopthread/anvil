@@ -226,7 +226,7 @@ func parseQuilt(info Info, data []byte) Info {
 func parseModsToml(info Info, raw, loader string) Info {
 	info.Loader = loader
 	section := ""
-	inFirstMod := false
+	modsBlocks := 0
 	depMinecraft := false
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
@@ -237,10 +237,7 @@ func parseModsToml(info Info, raw, loader string) Info {
 			section = strings.Trim(line, "[]")
 			depMinecraft = false
 			if section == "mods" {
-				if inFirstMod {
-					break
-				}
-				inFirstMod = true
+				modsBlocks++
 			}
 			continue
 		}
@@ -251,7 +248,7 @@ func parseModsToml(info Info, raw, loader string) Info {
 		key = strings.TrimSpace(key)
 		value = tomlString(strings.TrimSpace(value))
 		switch {
-		case inFirstMod && section == "mods":
+		case section == "mods" && modsBlocks == 1:
 			switch key {
 			case "modId":
 				info.ModID = value

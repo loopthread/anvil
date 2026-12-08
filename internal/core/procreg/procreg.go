@@ -96,7 +96,9 @@ func (e Entry) Alive() bool {
 	return true
 }
 
-// Register records a running process, replacing any previous entry.
+// Register records a running process. It refuses to replace another live
+// process for the same instance, so two Anvil processes cannot both claim one
+// server; a stale entry left by a crash is replaced.
 func (r *Registry) Register(e Entry) error {
 	if e.InstanceID == "" || e.PID <= 0 {
 		return fmt.Errorf("invalid process entry")
@@ -111,22 +113,35 @@ func (r *Registry) Register(e Entry) error {
 		return err
 	}
 	path := r.path(e.InstanceID)
-	tmp, err := os.CreateTemp(r.Dir, ".procreg-*")
-	if err != nil {
-		return err
+	for attempt := 0; attempt < 2; attempt++ {
+		// O_EXCL makes the claim atomic across processes.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			_, werr := f.Write(data)
+			cerr := f.Close()
+			if werr != nil {
+				_ = os.Remove(path)
+				return werr
+			}
+			if cerr != nil {
+				_ = os.Remove(path)
+				return cerr
+			}
+			return nil
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		// The entry exists: replace it only when it is stale or belongs to
+		// the same process.
+		if existing, ok := r.getLocked(e.InstanceID); ok && existing.PID != e.PID {
+			return fmt.Errorf("instance %s is already running (pid %d)", e.InstanceID, existing.PID)
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	// Windows cannot rename over an existing file.
-	_ = os.Remove(path)
-	return os.Rename(tmpName, path)
+	return fmt.Errorf("could not register process for %s", e.InstanceID)
 }
 
 // Remove deletes an instance's registry entry.
@@ -140,11 +155,40 @@ func (r *Registry) Remove(instanceID string) error {
 	return err
 }
 
+// RemoveIf deletes the entry for instanceID only when it still describes pid.
+// A process that has exited must not remove its successor's entry.
+func (r *Registry) RemoveIf(instanceID string, pid int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	path := r.path(instanceID)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var e Entry
+	if err := json.Unmarshal(data, &e); err != nil || e.PID != pid {
+		return nil
+	}
+	err = os.Remove(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
+
 // Get returns the live entry for an instance. Stale or corrupt entries are
 // deleted and reported as absent.
 func (r *Registry) Get(instanceID string) (Entry, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.getLocked(instanceID)
+}
+
+// getLocked is Get with r.mu already held.
+func (r *Registry) getLocked(instanceID string) (Entry, bool) {
 	path := r.path(instanceID)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -164,15 +208,27 @@ func (r *Registry) List() []Entry {
 	if err != nil {
 		return nil
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var out []Entry
 	for _, de := range entries {
 		name := de.Name()
 		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasPrefix(name, ".") {
 			continue
 		}
-		if e, ok := r.Get(strings.TrimSuffix(name, ".json")); ok {
-			out = append(out, e)
+		// Read the entry directly: the file name is a sanitised form of the
+		// instance id and does not always match it exactly.
+		path := filepath.Join(r.Dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
 		}
+		var e Entry
+		if err := json.Unmarshal(data, &e); err != nil || !e.Alive() {
+			_ = os.Remove(path)
+			continue
+		}
+		out = append(out, e)
 	}
 	return out
 }
@@ -204,14 +260,27 @@ func Terminate(pid int) error {
 	if err != nil {
 		return err
 	}
-	return pr.Terminate()
+	return terminateProcess(pr)
 }
 
-// Kill forcibly ends a process.
+// Kill forcibly ends a process and its descendants. Servers started through a
+// wrapper (Forge's run script under cmd.exe or sh) have the JVM as a child, so
+// killing only the recorded PID would leave the server running.
 func Kill(pid int) error {
 	pr, err := process.NewProcess(int32(pid))
 	if err != nil {
 		return err
 	}
-	return pr.Kill()
+	return killTree(pr)
+}
+
+func killDescendants(pr *process.Process) {
+	children, err := pr.Children()
+	if err != nil {
+		return
+	}
+	for _, child := range children {
+		killDescendants(child)
+		_ = child.Kill()
+	}
 }

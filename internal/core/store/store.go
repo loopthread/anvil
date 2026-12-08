@@ -13,11 +13,31 @@ func Open(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Reasonable defaults for a desktop app.
+	// One connection per process is enough for a desktop app and keeps the
+	// per-connection PRAGMAs below in effect for the process lifetime.
 	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
 		db.Close()
 		return nil, err
+	}
+	// The data directory is shared by the GUI and CLI processes: WAL lets
+	// readers proceed during a write, and the busy timeout waits for another
+	// process's write lock instead of failing immediately with SQLITE_BUSY.
+	for _, pragma := range []string{
+		"PRAGMA busy_timeout = 5000",
+		"PRAGMA synchronous = NORMAL",
+		"PRAGMA foreign_keys = ON",
+	} {
+		if _, err := db.Exec(pragma); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("%s: %w", pragma, err)
+		}
+	}
+	var journalMode string
+	if err := db.QueryRow("PRAGMA journal_mode = WAL").Scan(&journalMode); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("enable WAL: %w", err)
 	}
 	if err := migrate(db); err != nil {
 		db.Close()

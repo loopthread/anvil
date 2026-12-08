@@ -123,3 +123,100 @@ func TestExtractHonoursCancellation(t *testing.T) {
 		t.Fatal("expected cancellation error")
 	}
 }
+
+func TestCountZip(t *testing.T) {
+	src := makeZip(t, map[string]string{"a.txt": "abcd", "dir/b.txt": "ef", "dir/": ""})
+	files, bytes, err := CountZip(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files != 2 || bytes != 6 {
+		t.Fatalf("CountZip = %d files, %d bytes; want 2, 6", files, bytes)
+	}
+}
+
+func TestReadZipEntry(t *testing.T) {
+	src := makeZip(t, map[string]string{"a.txt": "hello"})
+	data, err := ReadZipEntry(src, "a.txt")
+	if err != nil || string(data) != "hello" {
+		t.Fatalf("ReadZipEntry = %q, %v", data, err)
+	}
+	if _, err := ReadZipEntry(src, "missing.txt"); err == nil {
+		t.Fatal("expected an error for a missing entry")
+	}
+}
+
+func TestExtractDispatchesZip(t *testing.T) {
+	src := makeZip(t, map[string]string{"a.txt": "a"})
+	dest := t.TempDir()
+	if err := Extract(context.Background(), src, dest, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func makeTarGz(t *testing.T, headers []*tar.Header, contents [][]byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.tar.gz")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for i, hdr := range headers {
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if contents[i] != nil {
+			if _, err := tw.Write(contents[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestExtractTarGzRejectsTraversal(t *testing.T) {
+	src := makeTarGz(t,
+		[]*tar.Header{{Name: "../evil.txt", Mode: 0o644, Size: 4, Typeflag: tar.TypeReg}},
+		[][]byte{[]byte("nope")})
+	dest := t.TempDir()
+	if err := ExtractTarGz(context.Background(), src, dest, "", nil); err == nil {
+		t.Fatal("expected a path traversal error")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dest), "evil.txt")); err == nil {
+		t.Fatal("traversal wrote outside the destination")
+	}
+}
+
+func TestExtractTarGzSkipsLinks(t *testing.T) {
+	src := makeTarGz(t,
+		[]*tar.Header{
+			{Name: "link", Mode: 0o777, Typeflag: tar.TypeSymlink, Linkname: "target"},
+			{Name: "dir/", Mode: 0o755, Typeflag: tar.TypeDir},
+			{Name: "file.txt", Mode: 0o644, Size: 1, Typeflag: tar.TypeReg},
+		},
+		[][]byte{nil, nil, []byte("x")})
+	dest := t.TempDir()
+	if err := ExtractTarGz(context.Background(), src, dest, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dest, "link")); !os.IsNotExist(err) {
+		t.Fatalf("symlink entry was created: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dest, "file.txt")); err != nil || string(data) != "x" {
+		t.Fatalf("file.txt = %q, %v", data, err)
+	}
+}

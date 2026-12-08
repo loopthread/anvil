@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +18,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/archive"
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/httpx"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
 
@@ -67,7 +67,7 @@ type Manager struct {
 	apiBase string
 
 	mu    sync.Mutex
-	locks map[int]*sync.Mutex
+	locks map[int]chan struct{}
 
 	releaseMu sync.Mutex
 	releases  map[int]cachedRelease
@@ -85,7 +85,7 @@ func NewManager(paths config.Paths, prog *progress.Manager) *Manager {
 	return &Manager{
 		Paths:    paths,
 		Progress: prog,
-		locks:    map[int]*sync.Mutex{},
+		locks:    map[int]chan struct{}{},
 		releases: map[int]cachedRelease{},
 	}
 }
@@ -97,15 +97,29 @@ func (m *Manager) adoptiumBase() string {
 	return "https://api.adoptium.net"
 }
 
-func (m *Manager) majorLock(major int) *sync.Mutex {
+// acquireLock takes exclusive access to a Java major version's runtime slot.
+// It is context aware, so a cancelled operation stops waiting instead of
+// blocking behind another install.
+func (m *Manager) acquireLock(ctx context.Context, major int, task *progress.Task) (func(), error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	l := m.locks[major]
 	if l == nil {
-		l = &sync.Mutex{}
+		l = make(chan struct{}, 1)
 		m.locks[major] = l
 	}
-	return l
+	m.mu.Unlock()
+	select {
+	case l <- struct{}{}:
+		return func() { <-l }, nil
+	default:
+	}
+	task.Stage(fmt.Sprintf("Waiting for another Java %d install", major))
+	select {
+	case l <- struct{}{}:
+		return func() { <-l }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // SlotID is the stable runtime id for a Java major version.
@@ -138,12 +152,11 @@ func (m *Manager) EnsureWith(ctx context.Context, major int, task *progress.Task
 	if rt, ok := m.lookup(major); ok {
 		return rt, nil
 	}
-	lock := m.majorLock(major)
-	if !lock.TryLock() {
-		task.Stage(fmt.Sprintf("Waiting for another Java %d install", major))
-		lock.Lock()
+	release, err := m.acquireLock(ctx, major, task)
+	if err != nil {
+		return Runtime{}, err
 	}
-	defer lock.Unlock()
+	defer release()
 	// Another install may have completed while waiting.
 	if rt, ok := m.lookup(major); ok {
 		return rt, nil
@@ -209,12 +222,14 @@ func (m *Manager) CheckUpdates(ctx context.Context) ([]UpdateInfo, error) {
 // Update checks the latest Temurin release for major and reinstalls the runtime
 // slot only when it differs. The boolean reports whether anything changed.
 func (m *Manager) Update(ctx context.Context, major int) (rt Runtime, updated bool, err error) {
-	lock := m.majorLock(major)
-	lock.Lock()
-	defer lock.Unlock()
 	task := m.Progress.Start(ctx, progress.KindJavaInstall, fmt.Sprintf("Checking Java %d updates", major), "")
 	defer func() { task.End(err) }()
 	ctx = task.Ctx(ctx)
+	release, err := m.acquireLock(ctx, major, task)
+	if err != nil {
+		return Runtime{}, false, err
+	}
+	defer release()
 	rel, err := m.latestRelease(ctx, major, task, true)
 	if err != nil {
 		return Runtime{}, false, err
@@ -251,6 +266,11 @@ func (m *Manager) Remove(id string) (err error) {
 	task := m.Progress.Start(context.Background(), progress.KindJavaRemove, title, "")
 	task.Cancelable(false)
 	defer func() { task.End(err) }()
+	release, err := m.acquireLock(task.Ctx(context.Background()), target.Major, task)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return progress.RemoveAll(task.Ctx(context.Background()), target.Path, task)
 }
 
@@ -384,8 +404,11 @@ func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.T
 
 	task.Stage(fmt.Sprintf("Resolving Temurin Java %d", major))
 	url := fmt.Sprintf("%s/v3/assets/feature_releases/%d/ga?architecture=%s&image_type=jre&os=%s&page=0&page_size=1&sort_method=DEFAULT&sort_order=DESC&vendor=adoptium", m.adoptiumBase(), major, arch, osName)
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
+	req, err := httpx.NewRequest(ctx, "GET", url, nil)
+	if err != nil {
+		return release{}, err
+	}
+	resp, err := httpx.API.Do(req)
 	if err != nil {
 		return release{}, err
 	}

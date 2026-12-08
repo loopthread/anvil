@@ -1,9 +1,13 @@
 package serverproc
 
 import (
+	"bufio"
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +21,142 @@ func TestHelperProcess(t *testing.T) {
 	}
 	time.Sleep(60 * time.Second)
 	os.Exit(0)
+}
+
+// TestServerHelperProcess is re-executed as a fake Minecraft server by the
+// Start/Stop tests: it echoes stdin to stdout and exits on "stop".
+func TestServerHelperProcess(t *testing.T) {
+	if os.Getenv("ANVIL_SERVER_HELPER") != "1" {
+		return
+	}
+	fmt.Println("helper started")
+	fmt.Fprintln(os.Stderr, "helper stderr")
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		line := scanner.Text()
+		fmt.Println("echo: " + line)
+		if line == "stop" {
+			os.Exit(0)
+		}
+	}
+	os.Exit(3)
+}
+
+func helperSpec(id, workDir string) StartSpec {
+	return StartSpec{
+		InstanceID: id,
+		WorkDir:    workDir,
+		Command:    []string{os.Args[0], "-test.run=TestServerHelperProcess"},
+	}
+}
+
+func waitForLog(t *testing.T, m *Manager, id, want string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, line := range m.Logs(id, 100) {
+			if strings.Contains(line, want) {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("log %q not seen; logs: %#v", want, m.Logs(id, 100))
+}
+
+func TestStartSendStopLocalProcess(t *testing.T) {
+	t.Setenv("ANVIL_SERVER_HELPER", "1")
+	logDir := t.TempDir()
+	reg := procreg.New(t.TempDir())
+	m := NewManager(nil, reg, logDir)
+
+	if err := m.Start(context.Background(), helperSpec("local", t.TempDir())); err != nil {
+		t.Fatal(err)
+	}
+	waitForLog(t, m, "local", "helper started")
+	waitForLog(t, m, "local", "helper stderr")
+	if !m.IsRunning("local") {
+		t.Fatal("IsRunning = false after Start")
+	}
+	if _, live := reg.Get("local"); !live {
+		t.Fatal("process was not registered")
+	}
+	if err := m.Start(context.Background(), helperSpec("local", t.TempDir())); err == nil {
+		t.Fatal("starting an already running instance should fail")
+	}
+	if err := m.SendCommand("local", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitForLog(t, m, "local", "echo: hello")
+
+	done := make(chan error, 1)
+	go func() { done <- m.Stop("local") }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Stop did not finish")
+	}
+	if m.IsRunning("local") {
+		t.Fatal("still running after Stop")
+	}
+	if _, live := reg.Get("local"); live {
+		t.Fatal("registry entry was not removed")
+	}
+	st := m.Status("local")
+	if !st.HasExited || st.ExitCode != 0 {
+		t.Fatalf("Status = %+v", st)
+	}
+	logData, err := os.ReadFile(filepath.Join(logDir, "local.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(logData), "echo: hello") {
+		t.Fatalf("persisted log misses output:\n%s", logData)
+	}
+}
+
+func TestStartRotatesLargeLog(t *testing.T) {
+	t.Setenv("ANVIL_SERVER_HELPER", "1")
+	logDir := t.TempDir()
+	path := filepath.Join(logDir, "rotate.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(maxLogFileSize + 1); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	// A leftover rotation target must not block the rename on Windows.
+	if err := os.WriteFile(path+".1", []byte("old rotation"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(nil, nil, logDir)
+	if err := m.Start(context.Background(), helperSpec("rotate", t.TempDir())); err != nil {
+		t.Fatal(err)
+	}
+	waitForLog(t, m, "rotate", "helper started")
+	if err := m.Stop("rotate"); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > maxLogFileSize {
+		t.Fatalf("log was not rotated: %d bytes", fi.Size())
+	}
+	rotated, err := os.ReadFile(path + ".1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rotated), "old rotation") {
+		t.Fatal("previous rotation target was not replaced")
+	}
 }
 
 func TestStopExternalProcess(t *testing.T) {
@@ -59,6 +199,46 @@ func TestStopExternalProcess(t *testing.T) {
 	}
 	if m.IsRunning("external") {
 		t.Fatal("process still reported as running after Stop")
+	}
+}
+
+func TestLineSink(t *testing.T) {
+	m := NewManager(nil, nil, "")
+	p := &managed{logs: newRing(100)}
+	s := &lineSink{m: m, p: p}
+	if _, err := s.Write([]byte("first\r\nsec")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Write([]byte("ond\nthird")); err != nil {
+		t.Fatal(err)
+	}
+	s.Flush()
+	got := p.logs.last(0)
+	want := []string{"first", "second", "third"}
+	if len(got) != len(want) {
+		t.Fatalf("lines = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("line %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestLineSinkPrefixAndLongLine(t *testing.T) {
+	m := NewManager(nil, nil, "")
+	p := &managed{logs: newRing(100)}
+	s := &lineSink{m: m, p: p, prefix: "[ERR] "}
+	big := strings.Repeat("x", maxLineBytes+10)
+	if _, err := s.Write([]byte(big)); err != nil {
+		t.Fatal(err)
+	}
+	got := p.logs.last(0)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "[ERR] ") {
+		t.Fatalf("lines = %d, first = %q", len(got), got)
+	}
+	if len(got[0]) != len("[ERR] ")+len(big) {
+		t.Fatalf("long line length = %d, want %d", len(got[0]), len("[ERR] ")+len(big))
 	}
 }
 

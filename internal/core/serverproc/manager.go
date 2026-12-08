@@ -1,7 +1,7 @@
 package serverproc
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -99,18 +99,9 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		cmd = exec.CommandContext(runCtx, spec.JavaPath, args...)
 	}
 	cmd.Dir = spec.WorkDir
+	setProcessGroup(cmd)
 
 	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		cancel()
-		return err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		cancel()
-		return err
-	}
-	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		cancel()
 		return err
@@ -124,6 +115,10 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		startedAt: time.Now(),
 		logs:      newRing(2000),
 	}
+	stdoutSink := &lineSink{m: m, p: p}
+	stderrSink := &lineSink{m: m, p: p, prefix: "[ERR] "}
+	cmd.Stdout = stdoutSink
+	cmd.Stderr = stderrSink
 	if m.logDir != "" {
 		p.logPath = filepath.Join(m.logDir, safeFile(spec.InstanceID)+".log")
 		if fi, err := os.Stat(p.logPath); err == nil && fi.Size() > maxLogFileSize {
@@ -155,7 +150,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 		if err := m.registry.Register(entry); err != nil {
 			cancel()
-			_ = cmd.Process.Kill()
+			_ = procreg.Kill(cmd.Process.Pid)
 			_ = cmd.Wait() // reap the killed child
 			p.mu.Lock()
 			p.exited = true
@@ -165,24 +160,12 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 	}
 
-	// stream logs
-	go func() {
-		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
-		for sc.Scan() {
-			m.logLine(p, sc.Text())
-		}
-	}()
-	go func() {
-		sc := bufio.NewScanner(stderr)
-		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
-		for sc.Scan() {
-			m.logLine(p, "[ERR] "+sc.Text())
-		}
-	}()
-
+	// Log lines are written through lineSink: os/exec drains the pipes before
+	// Wait returns, so no output of a crashing server is lost.
 	go func() {
 		err := cmd.Wait()
+		stdoutSink.Flush()
+		stderrSink.Flush()
 		p.mu.Lock()
 		p.exited = true
 		if err != nil {
@@ -198,7 +181,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		p.mu.Unlock()
 		p.closeLog()
 		if m.registry != nil {
-			_ = m.registry.Remove(spec.InstanceID)
+			_ = m.registry.RemoveIf(spec.InstanceID, cmd.Process.Pid)
 		}
 		if m.events != nil {
 			m.events.Publish("instance.exit."+spec.InstanceID, map[string]any{"code": exitCode})
@@ -234,6 +217,56 @@ func (m *Manager) logLine(p *managed, line string) {
 	p.logMu.Unlock()
 	if m.events != nil {
 		m.events.Publish("instance.log."+p.spec.InstanceID, line)
+	}
+}
+
+// lineSink turns a byte stream into log lines. os/exec drains it before Wait
+// returns, so unlike a StdoutPipe scanner it cannot lose the tail of the
+// output when the process exits.
+type lineSink struct {
+	m      *Manager
+	p      *managed
+	prefix string
+
+	mu  sync.Mutex
+	buf []byte
+}
+
+// maxLineBytes bounds a line without a newline; it is logged in chunks
+// instead of growing the buffer without limit.
+const maxLineBytes = 1024 * 1024
+
+func (s *lineSink) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buf = append(s.buf, b...)
+	s.flushLocked(false)
+	return len(b), nil
+}
+
+// Flush logs a trailing line that was not terminated by a newline.
+func (s *lineSink) Flush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.flushLocked(true)
+}
+
+func (s *lineSink) flushLocked(final bool) {
+	for {
+		i := bytes.IndexByte(s.buf, '\n')
+		if i < 0 {
+			break
+		}
+		s.m.logLine(s.p, s.prefix+strings.TrimSuffix(string(s.buf[:i]), "\r"))
+		s.buf = s.buf[i+1:]
+	}
+	if len(s.buf) == 0 {
+		s.buf = nil
+		return
+	}
+	if len(s.buf) >= maxLineBytes || final {
+		s.m.logLine(s.p, s.prefix+string(s.buf))
+		s.buf = nil
 	}
 }
 
@@ -280,32 +313,36 @@ func (m *Manager) Stop(id string) error {
 }
 
 func (m *Manager) stopLocal(p *managed) error {
-	// Ask the server to shut down cleanly.
-	_, _ = p.stdin.Write([]byte("stop\n"))
-	waitExit := func(seconds int) bool {
-		for i := 0; i < seconds; i++ {
-			time.Sleep(time.Second)
-			p.mu.Lock()
-			done := p.exited
-			p.mu.Unlock()
-			if done {
-				return true
-			}
+	// Ask the server to shut down cleanly. When stdin is already gone there
+	// is no point in waiting for a graceful exit.
+	if _, err := p.stdin.Write([]byte("stop\n")); err == nil {
+		if p.waitExit(30) {
+			return nil
 		}
-		return false
-	}
-	if waitExit(30) {
-		return nil
 	}
 	// Graceful shutdown timed out: cancel the process context, then wait a bit.
 	p.cancel()
-	if waitExit(5) {
+	if p.waitExit(5) {
 		return nil
 	}
 	if p.cmd.Process != nil {
-		_ = p.cmd.Process.Kill()
+		_ = procreg.Kill(p.cmd.Process.Pid)
 	}
 	return nil
+}
+
+// waitExit polls until the process has exited or the timeout expires.
+func (p *managed) waitExit(seconds int) bool {
+	for i := 0; i < seconds; i++ {
+		time.Sleep(time.Second)
+		p.mu.Lock()
+		done := p.exited
+		p.mu.Unlock()
+		if done {
+			return true
+		}
+	}
+	return false
 }
 
 // stopExternal terminates a server owned by another Anvil process: polite
@@ -313,19 +350,19 @@ func (m *Manager) stopLocal(p *managed) error {
 func (m *Manager) stopExternal(entry procreg.Entry) error {
 	if err := procreg.Terminate(entry.PID); err == nil {
 		if entry.WaitGone(20 * time.Second) {
-			_ = m.registry.Remove(entry.InstanceID)
+			_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 			return nil
 		}
 	}
 	if !entry.Alive() {
-		_ = m.registry.Remove(entry.InstanceID)
+		_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 		return nil
 	}
 	if err := procreg.Kill(entry.PID); err != nil && entry.Alive() {
 		return fmt.Errorf("could not stop instance %s (pid %d): %w", entry.InstanceID, entry.PID, err)
 	}
 	entry.WaitGone(5 * time.Second)
-	_ = m.registry.Remove(entry.InstanceID)
+	_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 	return nil
 }
 
@@ -411,9 +448,9 @@ func (m *Manager) Status(id string) ProcessInfo {
 	m.mu.Lock()
 	p, ok := m.processes[id]
 	m.mu.Unlock()
+	var local *ProcessInfo
 	if ok {
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		info := ProcessInfo{
 			InstanceID: id,
 			Running:    !p.exited,
@@ -424,7 +461,11 @@ func (m *Manager) Status(id string) ProcessInfo {
 		if p.cmd.Process != nil {
 			info.PID = p.cmd.Process.Pid
 		}
-		return info
+		p.mu.Unlock()
+		if info.Running {
+			return info
+		}
+		local = &info
 	}
 	info := ProcessInfo{InstanceID: id}
 	if m.registry != nil {
@@ -432,7 +473,11 @@ func (m *Manager) Status(id string) ProcessInfo {
 			info.Running = true
 			info.PID = entry.PID
 			info.StartedAt = entry.StartedAt
+			return info
 		}
+	}
+	if local != nil {
+		return *local
 	}
 	return info
 }

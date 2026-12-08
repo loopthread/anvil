@@ -130,18 +130,18 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if err != nil {
 		return instance.Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
-	lv := v.LoaderVer
-	if lv == "" && loader == instance.LoaderFabric {
-		lv, _ = instance.LatestFabricLoader(v.MCVersion)
-	}
-	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, lv, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, fmt.Errorf("install server: %w", err)
 	}
 	if err := p.Install(ctx, serverDir, v, task); err != nil {
 		return instance.Instance{}, err
 	}
-	_ = instance.WriteServerProperties(serverDir, in)
-	_ = instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in)
+	if err := instance.WriteServerProperties(serverDir, in); err != nil {
+		return instance.Instance{}, err
+	}
+	if err := instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in); err != nil {
+		return instance.Instance{}, err
+	}
 	installed = true
 	return in, nil
 }
@@ -190,16 +190,20 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (v Version, upd
 	if ver.ID == "" {
 		ver = newV
 	}
+	// Updating across a Minecraft or loader change would leave the installed
+	// server base (and possibly the Java runtime) behind the modpack.
+	if ver.MCVersion != "" && ver.MCVersion != in.MCVersion {
+		return Version{}, false, fmt.Errorf("modpack version targets Minecraft %s, but this instance runs %s; create a new instance instead", ver.MCVersion, in.MCVersion)
+	}
+	if ver.Loader != "" && ver.Loader != in.Loader {
+		return Version{}, false, fmt.Errorf("modpack version targets %s, but this instance runs %s; create a new instance instead", ver.Loader, in.Loader)
+	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
-	// clear mods
-	task.Stage("Clearing old mods")
-	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
-		return Version{}, false, err
-	}
-	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
-		return Version{}, false, err
-	}
-	if err := p.Install(ctx, serverDir, ver, task); err != nil {
+	// Replace the mods directory as one unit: a failed download must not
+	// leave the instance without its previous mods.
+	if err := installMods(serverDir, func() error {
+		return p.Install(ctx, serverDir, ver, task)
+	}); err != nil {
 		return Version{}, false, err
 	}
 	// update instance record
@@ -263,13 +267,9 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	task.Stage("Clearing old mods")
-	if err := os.RemoveAll(filepath.Join(serverDir, "mods")); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
-		return err
-	}
-	if err := p.Install(ctx, serverDir, v, task); err != nil {
+	if err := installMods(serverDir, func() error {
+		return p.Install(ctx, serverDir, v, task)
+	}); err != nil {
 		return err
 	}
 	packName := in.ModpackName
@@ -281,6 +281,37 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 		versionName = v.Version
 	}
 	return m.InstanceMgr.Repo().UpdateModpack(instanceID, in.ModpackID, v.ID, packName, versionName)
+}
+
+// installMods runs install with the instance's mods directory swapped out.
+// When install fails the previous mods are put back, so an interrupted
+// update or sync never leaves the instance without its mods.
+func installMods(serverDir string, install func() error) error {
+	modsDir := filepath.Join(serverDir, "mods")
+	stash := modsDir + ".old"
+	_ = os.RemoveAll(stash)
+	hadMods := false
+	if _, err := os.Stat(modsDir); err == nil {
+		if err := os.Rename(modsDir, stash); err != nil {
+			return err
+		}
+		hadMods = true
+	}
+	if err := os.MkdirAll(modsDir, 0o755); err != nil {
+		if hadMods {
+			_ = os.Rename(stash, modsDir)
+		}
+		return err
+	}
+	if err := install(); err != nil {
+		_ = os.RemoveAll(modsDir)
+		if hadMods {
+			_ = os.Rename(stash, modsDir)
+		}
+		return err
+	}
+	_ = os.RemoveAll(stash)
+	return nil
 }
 
 // projectName resolves a project's display name, falling back to its id.
@@ -309,7 +340,9 @@ func (m *Manager) Export(ctx context.Context, instanceID, outPath string) (out s
 	if outPath == "" {
 		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+".mrpack")
 	}
-	os.MkdirAll(filepath.Dir(outPath), 0o755)
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return "", err
+	}
 	f, err := os.Create(outPath)
 	if err != nil {
 		return "", err

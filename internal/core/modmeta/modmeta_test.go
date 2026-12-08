@@ -109,6 +109,31 @@ side="BOTH"
 	}
 }
 
+func TestInspectForgeMultipleModsBlocks(t *testing.T) {
+	jar := makeJar(t, "multi.jar", map[string]string{
+		"META-INF/mods.toml": `[[mods]]
+modId="first"
+displayName="First"
+[[mods]]
+modId="second"
+displayName="Second"
+[[dependencies.first]]
+modId="minecraft"
+versionRange="[1.20.1,1.21)"
+`,
+	})
+	info, err := Inspect(jar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ModID != "first" || info.Name != "First" {
+		t.Fatalf("first mod block was not used: %+v", info)
+	}
+	if info.MinecraftVersion != "[1.20.1,1.21)" {
+		t.Fatalf("mc = %q; dependencies after a second [[mods]] block must still be read", info.MinecraftVersion)
+	}
+}
+
 func TestInspectQuilt(t *testing.T) {
 	jar := makeJar(t, "quilt.jar", map[string]string{
 		"quilt.mod.json": `{

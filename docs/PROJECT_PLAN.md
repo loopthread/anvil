@@ -95,9 +95,10 @@ multi-process registry, config file browser and `server.properties` editor.
 - Packaging: Windows installer/MSIX, Linux deb/rpm/AppImage, macOS dmg — pending.
 - Docker image for headless server mode — pending.
 - Documentation and onboarding — README and this plan are current.
-- Core test coverage: `safepath`, `procreg`, `serverproc`, `instance`, `java`,
-  `progress`, `download` and `archive` are covered; provider, modpack parser,
-  RCON and config tests are still planned.
+- Core test coverage: every core package has tests, including `safepath`,
+  `procreg`, `serverproc`, `instance`, `java`, `progress`, `download`,
+  `archive`, `store`, `backup`, `config`, `rcon`, the modpack parser/exporter
+  and the Modrinth provider.
 
 ### M5 — Mod management and local imports (done)
 - Mod jar metadata (`fabric.mod.json`, `quilt.mod.json`, `mods.toml`,

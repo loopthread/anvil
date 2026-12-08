@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/loopthread/anvil/internal/core/fsutil"
 	"github.com/loopthread/anvil/internal/core/instance"
@@ -106,8 +107,12 @@ func (m *Manager) listDir(dir string) ([]Entry, error) {
 	}
 
 	// Identification is best effort: without it mods are simply "manual".
+	// The timeout keeps an offline network from stalling the whole listing.
 	if p, ok := m.Providers[modpack.ProviderModrinth].(modpack.FileIdentifier); ok && len(hashes) > 0 {
-		if identified, ierr := p.IdentifyFiles(context.Background(), hashes); ierr == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		identified, ierr := p.IdentifyFiles(ctx, hashes)
+		cancel()
+		if ierr == nil {
 			for i, h := range hashes {
 				id, ok := identified[h]
 				if !ok {

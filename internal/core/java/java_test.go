@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/loopthread/anvil/internal/core/config"
 )
@@ -177,6 +178,29 @@ func TestSlotID(t *testing.T) {
 	if got := SlotID(21); got != "temurin-21" {
 		t.Fatalf("SlotID(21) = %q", got)
 	}
+}
+
+func TestAcquireLockHonoursContext(t *testing.T) {
+	m := testManager(t)
+	release, err := m.acquireLock(context.Background(), 21, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := m.acquireLock(ctx, 21, nil); err == nil {
+		t.Fatal("expected a context error while the lock is held")
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("waited %v despite the context deadline", elapsed)
+	}
+	release()
+	release, err = m.acquireLock(context.Background(), 21, nil)
+	if err != nil {
+		t.Fatalf("lock not available after release: %v", err)
+	}
+	release()
 }
 
 func TestCleanVersion(t *testing.T) {

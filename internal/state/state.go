@@ -32,6 +32,10 @@ var (
 	Modpack  *modpack.Manager
 	Mods     *mods.Manager
 	Backup   *backup.Manager
+
+	// schedulerCancel stops the backup scheduler of a previous Init, so
+	// re-initialising (tests, embedded use) cannot run two schedulers.
+	schedulerCancel context.CancelFunc
 )
 
 // SaveSettings persists the settings.
@@ -81,6 +85,11 @@ func Init(dataDir string) error {
 	Mods = mods.NewManager(im, providers)
 	bm := backup.NewManager(paths, im, pm, ev, prog)
 	Backup = bm
-	bm.StartScheduler(context.Background())
+	if schedulerCancel != nil {
+		schedulerCancel()
+	}
+	schedCtx, cancel := context.WithCancel(context.Background())
+	schedulerCancel = cancel
+	bm.StartScheduler(schedCtx)
 	return nil
 }

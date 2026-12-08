@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,17 +73,14 @@ func (m *Manager) Delete(id string, deleteFiles bool) (err error) {
 		task.Stage("Stopping the server")
 		_ = m.stop(id, task)
 	}
-	task.Stage("Removing the instance")
-	if err := m.Repo().Delete(id); err != nil {
-		return err
-	}
 	if deleteFiles {
 		task.Stage("Deleting server files")
 		if err := progress.RemoveAll(task.Ctx(context.Background()), filepath.Join(m.Paths.Instances, in.ID), task); err != nil {
 			return err
 		}
 	}
-	return nil
+	task.Stage("Removing the instance")
+	return m.Repo().Delete(id)
 }
 
 func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, error) {
@@ -104,8 +102,15 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	if req.Port == 0 {
 		req.Port = 25565
 	}
+	// RCON conventionally listens 10 ports above the game port.
+	if req.Port < 1 || req.Port > 65525 {
+		return Instance{}, fmt.Errorf("port must be between 1 and 65525")
+	}
 	if req.MemoryMB == 0 {
 		req.MemoryMB = 2048
+	}
+	if req.MemoryMB < 0 {
+		return Instance{}, fmt.Errorf("memory must be positive")
 	}
 	switch req.Loader {
 	case LoaderVanilla, LoaderFabric, LoaderForge:
@@ -202,9 +207,17 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	if err := m.Repo().Create(in); err != nil {
 		return Instance{}, err
 	}
-	// write server.properties
-	_ = WriteServerProperties(serverDir, in)
-	_ = WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in)
+	// Write the on-disk configuration; if it fails the instance would be
+	// half-created, so drop the record and let the deferred cleanup remove
+	// the directory.
+	if err := WriteServerProperties(serverDir, in); err != nil {
+		_ = m.Repo().Delete(in.ID)
+		return Instance{}, fmt.Errorf("write server.properties: %w", err)
+	}
+	if err := WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in); err != nil {
+		_ = m.Repo().Delete(in.ID)
+		return Instance{}, fmt.Errorf("write instance.toml: %w", err)
+	}
 	in.Paths = m.Paths
 	created = true
 	task.SetInstanceID(in.ID)
@@ -230,9 +243,15 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	}
 	switch in.Loader {
 	case LoaderVanilla:
+		if err := requireServerFile(serverDir, "server.jar"); err != nil {
+			return err
+		}
 		spec.JavaPath = m.Java.JavaBinary(rt)
 		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 	case LoaderFabric:
+		if err := requireServerFile(serverDir, "fabric-server-launch.jar"); err != nil {
+			return err
+		}
 		spec.JavaPath = m.Java.JavaBinary(rt)
 		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
 	case LoaderForge:
@@ -244,11 +263,23 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 				spec.Command = []string{"sh", script}
 			}
 		} else {
+			if err := requireServerFile(serverDir, "server.jar"); err != nil {
+				return err
+			}
 			spec.JavaPath = m.Java.JavaBinary(rt)
 			spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 		}
 	}
 	return m.Proc.Start(ctx, spec)
+}
+
+// requireServerFile gives a clear error when an instance is started before its
+// server files were installed.
+func requireServerFile(serverDir, name string) error {
+	if _, err := os.Stat(filepath.Join(serverDir, name)); err != nil {
+		return fmt.Errorf("%s is missing; reinstall the server files: %w", name, err)
+	}
+	return nil
 }
 
 // Stop stops a running server. When the server was started by another Anvil
@@ -344,10 +375,20 @@ func (m *Manager) Players(id string) (PlayerList, error) {
 	if err != nil {
 		return PlayerList{}, err
 	}
-	pl := PlayerList{Raw: raw}
-	// parse "There are X of Y players online: a, b"
-	// best-effort
-	fmt.Sscanf(raw, "There are %d of %d players online:", &pl.Online, &pl.Max)
+	return parsePlayerList(raw), nil
+}
+
+var playerListRe = regexp.MustCompile(`There are (\d+) of (?:a max of )?(\d+) players online:?`)
+
+// parsePlayerList parses the vanilla "list" response, which has changed shape
+// between versions: "There are 2 of 20 players online: a, b" and, since 1.21,
+// "There are 2 of a max of 20 players online: a, b".
+func parsePlayerList(raw string) PlayerList {
+	pl := PlayerList{Raw: raw, Players: []string{}}
+	if match := playerListRe.FindStringSubmatch(raw); match != nil {
+		pl.Online, _ = strconv.Atoi(match[1])
+		pl.Max, _ = strconv.Atoi(match[2])
+	}
 	if idx := strings.Index(raw, ":"); idx >= 0 && idx+1 < len(raw) {
 		names := strings.TrimSpace(raw[idx+1:])
 		if names != "" {
@@ -359,10 +400,7 @@ func (m *Manager) Players(id string) (PlayerList, error) {
 			}
 		}
 	}
-	if pl.Players == nil {
-		pl.Players = []string{}
-	}
-	return pl, nil
+	return pl
 }
 
 func (m *Manager) RCONCommand(id, cmd string) (string, error) {
