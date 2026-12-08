@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/fsutil"
 	"github.com/loopthread/anvil/internal/core/httpx"
 	"github.com/loopthread/anvil/internal/core/java"
 	"github.com/loopthread/anvil/internal/core/progress"
@@ -248,7 +249,7 @@ modpack_name = %q
 modpack_version = %q
 modpack_version_name = %q
 `, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port, in.ModpackID, in.ModpackName, in.ModpackVersion, in.ModpackVersionName)
-	return os.WriteFile(path, []byte(content), 0o644)
+	return fsutil.WriteFileAtomic(path, []byte(content), 0o644)
 }
 
 func slug(s string) string {

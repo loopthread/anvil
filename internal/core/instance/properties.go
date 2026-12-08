@@ -3,8 +3,9 @@ package instance
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/loopthread/anvil/internal/core/fsutil"
 )
 
 // Property line kinds used by PropertiesDoc.
@@ -250,22 +251,5 @@ func ManagedServerProperties(in Instance) [][2]string {
 // writeFileAtomic writes data to path through a temporary file in the same
 // directory, so a crash cannot leave a half-written config behind.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmpName, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
+	return fsutil.WriteFileAtomic(path, data, perm)
 }

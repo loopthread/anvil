@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/loopthread/anvil/internal/core/fsutil"
 )
 
 // Settings is the global configuration. It is stored as a flat TOML document.
@@ -107,7 +109,7 @@ func (s Settings) Save(path string) error {
 	fmt.Fprintf(&b, "default_loader = %s\n", quote(s.DefaultLoader))
 	fmt.Fprintf(&b, "default_mc_version = %s\n", quote(s.DefaultMCVersion))
 	fmt.Fprintf(&b, "check_java_updates = %t\n", s.CheckJavaUpdates)
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	return fsutil.WriteFileAtomic(path, []byte(b.String()), 0o644)
 }
 
 // parseLine splits "key = value # comment" into its parts.
