@@ -386,6 +386,13 @@ input[type="number"] {
 .mono {
   font-family: var(--mono);
 }
+/* Paths, IDs and command output are meant to be copied. */
+code,
+pre,
+.mono {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .row {
   display: flex;
   align-items: center;

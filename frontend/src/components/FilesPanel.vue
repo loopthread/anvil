@@ -84,7 +84,7 @@ async function open(entry: ServerFileEntry) {
 }
 
 async function save() {
-  if (!file.value || !editable.value || !dirty.value) return;
+  if (!file.value || !editable.value || !dirty.value || saving.value) return;
   saving.value = true;
   try {
     await ConfigService.WriteFile(props.instanceId, file.value.path, draft.value);

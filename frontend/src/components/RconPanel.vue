@@ -41,7 +41,7 @@ const quick = [
 
 async function run(cmd: string) {
   const c = cmd.trim();
-  if (!c || !running.value) return;
+  if (!c || !running.value || busy.value) return;
   busy.value = true;
   try {
     const out = await InstanceService.RCONCommand(props.instanceId, c);

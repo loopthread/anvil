@@ -44,6 +44,7 @@ async function loadPlayers() {
 }
 
 async function apply(act: PlayerAction, player: string) {
+  if (busy.value) return;
   const name = player.trim();
   if (!name) {
     toast("Enter a player name first", "error");

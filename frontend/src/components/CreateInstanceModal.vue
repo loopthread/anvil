@@ -44,6 +44,7 @@ onMounted(async () => {
 });
 
 async function submit() {
+  if (creating.value) return;
   error.value = "";
   if (!form.name.trim()) {
     error.value = "Give the instance a name.";

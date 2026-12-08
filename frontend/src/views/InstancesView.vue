@@ -44,6 +44,7 @@ const selected = computed(
 
 function created(instance: Instance) {
   showCreate.value = false;
+  search.value = "";
   store.selectedId = instance.ID;
   refreshInstances(false);
 }

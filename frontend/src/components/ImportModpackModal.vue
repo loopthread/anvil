@@ -106,6 +106,8 @@ async function doImport() {
     error.value = settingsError.value;
     return;
   }
+  // Re-check: the path may have changed after it was inspected.
+  if (!canImport.value) return;
   importing.value = true;
   error.value = "";
   try {
