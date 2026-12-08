@@ -227,8 +227,13 @@ async function doExport() {
           <li
             v-for="p in results"
             :key="p.ID"
+            role="button"
+            tabindex="0"
+            :aria-current="selected?.ID === p.ID ? 'true' : undefined"
             :class="{ sel: selected?.ID === p.ID }"
             @click="selectProject(p)"
+            @keydown.enter.prevent="selectProject(p)"
+            @keydown.space.prevent="selectProject(p)"
           >
             <div class="spread">
               <strong class="truncate">{{ p.Name }}</strong>

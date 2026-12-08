@@ -87,8 +87,13 @@ watch(
           <li
             v-for="i in filtered"
             :key="i.ID"
+            role="button"
+            tabindex="0"
+            :aria-current="i.ID === store.selectedId ? 'true' : undefined"
             :class="{ sel: i.ID === store.selectedId }"
             @click="select(i.ID)"
+            @keydown.enter.prevent="select(i.ID)"
+            @keydown.space.prevent="select(i.ID)"
           >
             <div class="inst-row">
               <strong class="truncate">{{ i.Name }}</strong>

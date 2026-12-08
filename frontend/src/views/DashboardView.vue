@@ -92,7 +92,9 @@ async function act(id: string, kind: InstanceAction) {
         @click="emit('open-instance', i.ID)"
       >
         <div class="inst-head">
-          <strong class="truncate">{{ i.Name }}</strong>
+          <button class="inst-name truncate" @click.stop="emit('open-instance', i.ID)">
+            {{ i.Name }}
+          </button>
           <StatusBadge :running="isRunning(i.ID)" />
         </div>
         <div class="inst-meta">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
@@ -233,6 +235,19 @@ async function act(id: string, kind: InstanceAction) {
   justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
+}
+.inst-name {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+}
+.inst-name:hover {
+  color: var(--primary);
 }
 .inst-meta {
   color: var(--muted);
