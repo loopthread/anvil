@@ -76,9 +76,11 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
 	if m.Proc.IsRunning(instID) {
-		// best-effort save
+		// Flush the world and pause auto-save so the archive is consistent.
 		task.Stage("Saving the world")
+		_ = m.Inst.SendCommand(instID, "save-off")
 		_ = m.Inst.SendCommand(instID, "save-all")
+		defer func() { _ = m.Inst.SendCommand(instID, "save-on") }()
 		select {
 		case <-time.After(2 * time.Second):
 		case <-ctx.Done():
