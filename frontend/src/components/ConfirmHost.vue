@@ -1,13 +1,26 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
 import { resolveConfirm, useConfirmState } from "../lib/confirm";
 
 const state = useConfirmState();
+const confirmBtn = ref<HTMLButtonElement | null>(null);
+const cancelBtn = ref<HTMLButtonElement | null>(null);
+
+// Focus the safe choice for destructive prompts, the primary one otherwise.
+watch(
+  () => state.open,
+  async (open) => {
+    if (!open) return;
+    await nextTick();
+    (state.danger ? cancelBtn.value : confirmBtn.value)?.focus();
+  },
+);
 </script>
 
 <template>
   <Transition name="fade">
     <div v-if="state.open" class="overlay" @click.self="resolveConfirm(false)">
-      <div class="dialog card" role="dialog" aria-modal="true">
+      <div class="dialog card" role="alertdialog" aria-modal="true" :aria-label="state.title">
         <h3>{{ state.title }}</h3>
         <p v-if="state.message">{{ state.message }}</p>
         <p v-if="state.detail" class="mono tiny detail">{{ state.detail }}</p>
@@ -16,10 +29,11 @@ const state = useConfirmState();
           <span>{{ state.checkbox.label }}</span>
         </label>
         <div class="actions">
-          <button class="btn ghost" @click="resolveConfirm(false)">
+          <button ref="cancelBtn" class="btn ghost" @click="resolveConfirm(false)">
             {{ state.cancelLabel ?? "Cancel" }}
           </button>
           <button
+            ref="confirmBtn"
             class="btn"
             :class="state.danger ? 'danger-solid' : 'primary'"
             @click="resolveConfirm(true)"
@@ -33,6 +47,10 @@ const state = useConfirmState();
 </template>
 
 <style scoped>
+/* Always above the modal that may have opened this prompt. */
+.overlay {
+  z-index: 950;
+}
 .detail {
   padding: 0.4rem 0.55rem;
   background: var(--bg-soft);

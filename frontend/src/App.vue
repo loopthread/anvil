@@ -103,11 +103,12 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav class="nav">
+      <nav class="nav" aria-label="Main">
         <button
           v-for="t in tabs"
           :key="t.id"
           :class="{ active: tab === t.id }"
+          :aria-current="tab === t.id ? 'page' : undefined"
           @click="tab = t.id"
         >
           <Icon :name="t.icon" :size="16" />

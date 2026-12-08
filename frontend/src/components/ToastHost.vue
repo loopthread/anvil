@@ -13,6 +13,7 @@ const state = useToasts();
         :key="t.id"
         class="toast"
         :class="t.kind"
+        :role="t.kind === 'error' ? 'alert' : 'status'"
         @click="dismissToast(t.id)"
       >
         <Icon
