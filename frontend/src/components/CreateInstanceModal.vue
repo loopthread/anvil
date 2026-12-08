@@ -4,6 +4,7 @@ import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { CreateRequest, Instance } from "../lib/api";
 import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { loadSettings, useSettings } from "../lib/settings";
+import { validateServerSettings } from "../lib/validate";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
@@ -52,12 +53,9 @@ async function submit() {
     error.value = "A Minecraft version is required.";
     return;
   }
-  if (form.port < 1 || form.port > 65535) {
-    error.value = "Port must be between 1 and 65535.";
-    return;
-  }
-  if (form.memory < 512) {
-    error.value = "Allocate at least 512 MB of memory.";
+  const problem = validateServerSettings(form.port, form.memory);
+  if (problem) {
+    error.value = problem;
     return;
   }
   creating.value = true;

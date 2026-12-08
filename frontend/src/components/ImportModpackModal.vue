@@ -4,6 +4,7 @@ import { LoaderKind, ModpackService, errorMessage } from "../lib/api";
 import type { Instance, PrismInfo, ServerPackInfo } from "../lib/api";
 import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { loadSettings, useSettings } from "../lib/settings";
+import { validateServerSettings } from "../lib/validate";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
@@ -41,11 +42,13 @@ const unsupported = computed(
   () => prism.value?.UnsupportedLoader || pack.value?.UnsupportedLoader || "",
 );
 const inspected = computed(() => (props.source === "prism" ? !!prism.value : !!pack.value));
+const settingsError = computed(() => validateServerSettings(form.port, form.memory));
 const canImport = computed(
   () =>
     inspected.value &&
     !unsupported.value &&
     !importing.value &&
+    !settingsError.value &&
     form.name.trim() !== "" &&
     (props.source === "prism" || form.mcVersion.trim() !== ""),
 );
@@ -99,6 +102,10 @@ async function inspect() {
 }
 
 async function doImport() {
+  if (settingsError.value) {
+    error.value = settingsError.value;
+    return;
+  }
   importing.value = true;
   error.value = "";
   try {
@@ -231,6 +238,7 @@ async function doImport() {
         <p v-if="source === 'server-pack'" class="tiny muted">
           Detected from the pack - adjust it if the server does not start.
         </p>
+        <p v-if="settingsError" class="tiny danger-text">{{ settingsError }}</p>
 
         <label v-if="source === 'prism' && prism" class="check-row">
           <input v-model="form.skipClientOnly" type="checkbox" />

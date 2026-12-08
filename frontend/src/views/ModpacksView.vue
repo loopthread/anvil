@@ -11,6 +11,7 @@ import {
 } from "../lib/store";
 import { toast } from "../lib/toast";
 import { loadSettings, useSettings } from "../lib/settings";
+import { validateServerSettings } from "../lib/validate";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
 import Modal from "../components/Modal.vue";
@@ -56,6 +57,10 @@ const exportState = reactive({
 
 const installed = computed(() =>
   store.instances.filter((i) => i.ModpackID || i.ModpackName),
+);
+
+const installProblem = computed(() =>
+  validateServerSettings(installPort.value, installMemory.value),
 );
 
 onMounted(async () => {
@@ -107,6 +112,11 @@ async function selectProject(p: ModpackProject) {
 
 async function install() {
   if (!selected.value || !selectedVersionId.value) return;
+  if (installProblem.value) {
+    error.value = installProblem.value;
+    toast(installProblem.value, "error");
+    return;
+  }
   installing.value = true;
   error.value = "";
   try {
@@ -270,10 +280,13 @@ async function doExport() {
               <input v-model.number="installMemory" type="number" min="512" step="512" />
             </label>
           </div>
+          <p v-if="installProblem" class="tiny danger-text install-problem">
+            {{ installProblem }}
+          </p>
 
           <button
             class="btn primary install-btn"
-            :disabled="installing || !selectedVersionId"
+            :disabled="installing || !selectedVersionId || !!installProblem"
             @click="install"
           >
             <span v-if="installing" class="spinner" />
@@ -490,6 +503,9 @@ async function doExport() {
 }
 .install-btn {
   align-self: flex-start;
+}
+.install-problem {
+  margin-top: -0.3rem;
 }
 .detail-empty {
   flex: 1;
