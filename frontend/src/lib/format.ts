@@ -3,7 +3,8 @@ export function formatBytes(n?: number | null): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
   const v = n / Math.pow(1024, i);
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+  const text = i === 0 || v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+  return `${text} ${units[i]}`;
 }
 
 export function formatCount(n?: number | null): string {
@@ -29,13 +30,13 @@ export function formatDate(value?: string | number | Date | null): string {
 export function timeAgo(value?: string | number | Date | null): string {
   const d = parseDate(value);
   if (!d) return "";
-  const s = Math.round((Date.now() - d.getTime()) / 1000);
+  const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
   if (s < 45) return "just now";
-  const mins = Math.round(s / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
+  const mins = Math.floor(s / 60);
+  if (mins < 60) return `${Math.max(1, mins)}m ago`;
+  const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
+  const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return d.toLocaleDateString();
 }

@@ -156,7 +156,7 @@ onMounted(() => {
       <div class="dir-row">
         <code class="dir mono" :title="settings.dataDir">{{ settings.dataDir || "…" }}</code>
         <button class="btn sm" :disabled="!settings.dataDir" @click="copyDataDir">
-          <Icon name="save" :size="12" /> Copy
+          <Icon name="copy" :size="12" /> Copy
         </button>
       </div>
       <div class="dir-edit">

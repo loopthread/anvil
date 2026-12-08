@@ -324,7 +324,7 @@ async function doExport() {
                 {{ i.ModpackName || i.ModpackID }}
                 <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
               </span>
-              <span class="meta"><span class="meta-label">Updated</span> {{ timeAgo(i.UpdatedAt) }}</span>
+              <span class="meta"><span class="meta-label">Updated</span> {{ timeAgo(i.UpdatedAt) || "never" }}</span>
             </span>
           </div>
           <div class="row wrap">
