@@ -308,4 +308,3 @@ func TestUpdateAlreadyCurrent(t *testing.T) {
 		t.Fatalf("installed %v although already current", fp.installed)
 	}
 }
-
