@@ -188,6 +188,7 @@ onUnmounted(() => unregisterGuard?.());
         cannot be saved from here to avoid losing the rest.
       </div>
       <textarea
+        v-if="!file.binary"
         v-model="draft"
         :readonly="!editable"
         spellcheck="false"

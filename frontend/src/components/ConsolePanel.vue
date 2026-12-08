@@ -160,6 +160,11 @@ watch(query, () => {
   queryTimer = window.setTimeout(() => void poll(), 250);
 });
 
+// Turning autoscroll back on should jump to the newest output right away.
+watch(autoscroll, (on) => {
+  if (on) scrollToBottom();
+});
+
 watch(
   () => `${visible.value.length}:${visible.value[visible.value.length - 1] ?? ""}`,
   () => {
