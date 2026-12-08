@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,8 +105,15 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	if req.Port == 0 {
 		req.Port = 25565
 	}
+	// RCON conventionally listens 10 ports above the game port.
+	if req.Port < 1 || req.Port > 65525 {
+		return Instance{}, fmt.Errorf("port must be between 1 and 65525")
+	}
 	if req.MemoryMB == 0 {
 		req.MemoryMB = 2048
+	}
+	if req.MemoryMB < 0 {
+		return Instance{}, fmt.Errorf("memory must be positive")
 	}
 	switch req.Loader {
 	case LoaderVanilla, LoaderFabric, LoaderForge:
@@ -344,10 +352,20 @@ func (m *Manager) Players(id string) (PlayerList, error) {
 	if err != nil {
 		return PlayerList{}, err
 	}
-	pl := PlayerList{Raw: raw}
-	// parse "There are X of Y players online: a, b"
-	// best-effort
-	fmt.Sscanf(raw, "There are %d of %d players online:", &pl.Online, &pl.Max)
+	return parsePlayerList(raw), nil
+}
+
+var playerListRe = regexp.MustCompile(`There are (\d+) of (?:a max of )?(\d+) players online:?`)
+
+// parsePlayerList parses the vanilla "list" response, which has changed shape
+// between versions: "There are 2 of 20 players online: a, b" and, since 1.21,
+// "There are 2 of a max of 20 players online: a, b".
+func parsePlayerList(raw string) PlayerList {
+	pl := PlayerList{Raw: raw, Players: []string{}}
+	if match := playerListRe.FindStringSubmatch(raw); match != nil {
+		pl.Online, _ = strconv.Atoi(match[1])
+		pl.Max, _ = strconv.Atoi(match[2])
+	}
 	if idx := strings.Index(raw, ":"); idx >= 0 && idx+1 < len(raw) {
 		names := strings.TrimSpace(raw[idx+1:])
 		if names != "" {
@@ -359,10 +377,7 @@ func (m *Manager) Players(id string) (PlayerList, error) {
 			}
 		}
 	}
-	if pl.Players == nil {
-		pl.Players = []string{}
-	}
-	return pl, nil
+	return pl
 }
 
 func (m *Manager) RCONCommand(id, cmd string) (string, error) {

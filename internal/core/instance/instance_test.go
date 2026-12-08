@@ -1,6 +1,7 @@
 package instance
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,59 @@ func TestSlug(t *testing.T) {
 	for in, want := range cases {
 		if got := slug(in); got != want {
 			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParsePlayerList(t *testing.T) {
+	cases := []struct {
+		raw     string
+		online  int
+		max     int
+		players []string
+	}{
+		{"There are 2 of 20 players online: alice, bob", 2, 20, []string{"alice", "bob"}},
+		{"There are 1 of a max of 10 players online: alice", 1, 10, []string{"alice"}},
+		{"There are 0 of 20 players online:", 0, 20, []string{}},
+		{"There are 0 of a max of 20 players online: ", 0, 20, []string{}},
+		{"unexpected output", 0, 0, []string{}},
+	}
+	for _, c := range cases {
+		got := parsePlayerList(c.raw)
+		if got.Raw != c.raw || got.Online != c.online || got.Max != c.max {
+			t.Errorf("parsePlayerList(%q) = %+v", c.raw, got)
+		}
+		if len(got.Players) != len(c.players) {
+			t.Errorf("parsePlayerList(%q) players = %v, want %v", c.raw, got.Players, c.players)
+			continue
+		}
+		for i := range c.players {
+			if got.Players[i] != c.players[i] {
+				t.Errorf("parsePlayerList(%q) players = %v, want %v", c.raw, got.Players, c.players)
+			}
+		}
+		if got.Players == nil {
+			t.Errorf("parsePlayerList(%q) returned nil players; the JSON should be []", c.raw)
+		}
+	}
+}
+
+func TestCreateRequestValidation(t *testing.T) {
+	m := &Manager{}
+	cases := []struct {
+		name string
+		req  CreateRequest
+	}{
+		{"missing name", CreateRequest{MCVersion: "1.20.1"}},
+		{"missing mc version", CreateRequest{Name: "x"}},
+		{"unsupported loader", CreateRequest{Name: "x", MCVersion: "1.20.1", Loader: LoaderNeoForge}},
+		{"negative port", CreateRequest{Name: "x", MCVersion: "1.20.1", Port: -1}},
+		{"port too high for rcon", CreateRequest{Name: "x", MCVersion: "1.20.1", Port: 65526}},
+		{"negative memory", CreateRequest{Name: "x", MCVersion: "1.20.1", MemoryMB: -1}},
+	}
+	for _, c := range cases {
+		if _, err := m.CreateWith(context.Background(), c.req, nil); err == nil {
+			t.Errorf("%s: expected an error", c.name)
 		}
 	}
 }
