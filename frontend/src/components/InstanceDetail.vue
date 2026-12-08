@@ -196,7 +196,7 @@ function onTabKey(e: KeyboardEvent) {
         :key="t.id"
         role="tab"
         :aria-selected="tab === t.id"
-        :aria-controls="`instance-panel-${t.id}`"
+        :aria-controls="tab === t.id ? `instance-panel-${t.id}` : undefined"
         :tabindex="tab === t.id ? 0 : -1"
         :class="{ active: tab === t.id }"
         @click="setTab(t.id)"

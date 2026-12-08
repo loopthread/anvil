@@ -114,7 +114,8 @@ function historyPrev() {
 }
 
 function historyNext() {
-  if (historyIndex.value <= 0) {
+  if (historyIndex.value < 0) return; // not browsing history: keep the draft
+  if (historyIndex.value === 0) {
     historyIndex.value = -1;
     command.value = "";
     return;
