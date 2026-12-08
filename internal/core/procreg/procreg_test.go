@@ -206,6 +206,42 @@ func TestWaitGone(t *testing.T) {
 	}
 }
 
+func TestRegisterRefusesAnotherLiveProcess(t *testing.T) {
+	r := New(t.TempDir())
+	first := startHelper(t)
+	second := startHelper(t)
+	if err := r.Register(Entry{InstanceID: "shared", PID: first.Process.Pid, PIDStartMS: PidStartMS(first.Process.Pid)}); err != nil {
+		t.Fatal(err)
+	}
+	err := r.Register(Entry{InstanceID: "shared", PID: second.Process.Pid, PIDStartMS: PidStartMS(second.Process.Pid)})
+	if err == nil {
+		t.Fatal("expected a conflict error")
+	}
+	got, ok := r.Get("shared")
+	if !ok || got.PID != first.Process.Pid {
+		t.Fatalf("entry = %+v, %v; the first process must keep the claim", got, ok)
+	}
+}
+
+func TestRegisterReplacesStaleEntry(t *testing.T) {
+	r := New(t.TempDir())
+	if err := r.Register(Entry{InstanceID: "x", PID: 1 << 30}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := startHelper(t)
+	if err := r.Register(Entry{InstanceID: "x", PID: cmd.Process.Pid, PIDStartMS: PidStartMS(cmd.Process.Pid)}); err != nil {
+		t.Fatalf("stale entry was not replaced: %v", err)
+	}
+	got, ok := r.Get("x")
+	if !ok || got.PID != cmd.Process.Pid {
+		t.Fatalf("entry = %+v, %v", got, ok)
+	}
+	// Re-registering the same process (a restart of its registry file) works.
+	if err := r.Register(Entry{InstanceID: "x", PID: cmd.Process.Pid, PIDStartMS: PidStartMS(cmd.Process.Pid)}); err != nil {
+		t.Fatalf("same-process re-register failed: %v", err)
+	}
+}
+
 func TestListKeepsEntriesWhoseIDNeedsSanitizing(t *testing.T) {
 	r := New(t.TempDir())
 	cmd := startHelper(t)

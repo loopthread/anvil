@@ -90,6 +90,9 @@ func (p *Provider) Search(ctx context.Context, f modpack.SearchFilters) ([]modpa
 	if limit <= 0 {
 		limit = 20
 	}
+	if limit > 100 {
+		limit = 100 // Modrinth's maximum page size
+	}
 	facetsJSON, err := json.Marshal(facets)
 	if err != nil {
 		return nil, err

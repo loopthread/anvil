@@ -96,7 +96,9 @@ func (e Entry) Alive() bool {
 	return true
 }
 
-// Register records a running process, replacing any previous entry.
+// Register records a running process. It refuses to replace another live
+// process for the same instance, so two Anvil processes cannot both claim one
+// server; a stale entry left by a crash is replaced.
 func (r *Registry) Register(e Entry) error {
 	if e.InstanceID == "" || e.PID <= 0 {
 		return fmt.Errorf("invalid process entry")
@@ -111,21 +113,35 @@ func (r *Registry) Register(e Entry) error {
 		return err
 	}
 	path := r.path(e.InstanceID)
-	tmp, err := os.CreateTemp(r.Dir, ".procreg-*")
-	if err != nil {
-		return err
+	for attempt := 0; attempt < 2; attempt++ {
+		// O_EXCL makes the claim atomic across processes.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			_, werr := f.Write(data)
+			cerr := f.Close()
+			if werr != nil {
+				_ = os.Remove(path)
+				return werr
+			}
+			if cerr != nil {
+				_ = os.Remove(path)
+				return cerr
+			}
+			return nil
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		// The entry exists: replace it only when it is stale or belongs to
+		// the same process.
+		if existing, ok := r.getLocked(e.InstanceID); ok && existing.PID != e.PID {
+			return fmt.Errorf("instance %s is already running (pid %d)", e.InstanceID, existing.PID)
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	// os.Rename replaces an existing file on every supported platform.
-	return os.Rename(tmpName, path)
+	return fmt.Errorf("could not register process for %s", e.InstanceID)
 }
 
 // Remove deletes an instance's registry entry.
