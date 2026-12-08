@@ -243,9 +243,15 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	}
 	switch in.Loader {
 	case LoaderVanilla:
+		if err := requireServerFile(serverDir, "server.jar"); err != nil {
+			return err
+		}
 		spec.JavaPath = m.Java.JavaBinary(rt)
 		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 	case LoaderFabric:
+		if err := requireServerFile(serverDir, "fabric-server-launch.jar"); err != nil {
+			return err
+		}
 		spec.JavaPath = m.Java.JavaBinary(rt)
 		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
 	case LoaderForge:
@@ -257,11 +263,23 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 				spec.Command = []string{"sh", script}
 			}
 		} else {
+			if err := requireServerFile(serverDir, "server.jar"); err != nil {
+				return err
+			}
 			spec.JavaPath = m.Java.JavaBinary(rt)
 			spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "server.jar", "nogui"}
 		}
 	}
 	return m.Proc.Start(ctx, spec)
+}
+
+// requireServerFile gives a clear error when an instance is started before its
+// server files were installed.
+func requireServerFile(serverDir, name string) error {
+	if _, err := os.Stat(filepath.Join(serverDir, name)); err != nil {
+		return fmt.Errorf("%s is missing; reinstall the server files: %w", name, err)
+	}
+	return nil
 }
 
 // Stop stops a running server. When the server was started by another Anvil

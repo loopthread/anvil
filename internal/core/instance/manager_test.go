@@ -3,6 +3,7 @@ package instance
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,44 @@ func newManagerFixture(t *testing.T) (*Manager, string) {
 		t.Fatal(err)
 	}
 	return m, serverDir
+}
+
+func TestRequireServerFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := requireServerFile(dir, "server.jar"); err == nil {
+		t.Fatal("expected an error for a missing file")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "server.jar"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireServerFile(dir, "server.jar"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRuntimeScript(t *testing.T) {
+	dir := t.TempDir()
+	if got := runtimeScript(dir); got != "" {
+		t.Fatalf("runtimeScript on an empty dir = %q", got)
+	}
+	bat := filepath.Join(dir, "run.bat")
+	sh := filepath.Join(dir, "run.sh")
+	if err := os.WriteFile(sh, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := runtimeScript(dir); got != sh {
+		t.Fatalf("runtimeScript = %q, want run.sh", got)
+	}
+	if err := os.WriteFile(bat, []byte("@echo off\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := sh
+	if runtime.GOOS == "windows" {
+		want = bat
+	}
+	if got := runtimeScript(dir); got != want {
+		t.Fatalf("runtimeScript = %q, want %q", got, want)
+	}
 }
 
 func TestServerPropertiesRoundTrip(t *testing.T) {
