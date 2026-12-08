@@ -32,17 +32,20 @@ const crumbs = computed(() => {
   return out;
 });
 
+async function confirmDiscard(): Promise<boolean> {
+  if (!dirty.value) return true;
+  const result = await confirmAction({
+    title: "Discard unsaved changes?",
+    message: `${file.value?.path} has changes that have not been saved.`,
+    confirmLabel: "Discard",
+    danger: true,
+  });
+  return result.ok;
+}
+
 async function list(rel = dir.value) {
   if (!props.instanceId) return;
-  if (dirty.value && rel !== dir.value) {
-    const result = await confirmAction({
-      title: "Discard unsaved changes?",
-      message: `${file.value?.path} has changes that have not been saved.`,
-      confirmLabel: "Discard",
-      danger: true,
-    });
-    if (!result.ok) return;
-  }
+  if (rel !== dir.value && !(await confirmDiscard())) return;
   loading.value = true;
   error.value = "";
   try {
@@ -64,6 +67,7 @@ async function open(entry: ServerFileEntry) {
     await list(entry.path);
     return;
   }
+  if (!(await confirmDiscard())) return;
   loading.value = true;
   error.value = "";
   try {
@@ -93,9 +97,17 @@ async function save() {
   }
 }
 
-function close() {
+async function close() {
+  if (!(await confirmDiscard())) return;
   file.value = null;
   draft.value = "";
+}
+
+function onEditorKey(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    void save();
+  }
 }
 
 watch(
@@ -169,7 +181,13 @@ onMounted(() => list(""));
         This file is larger than the editor limit, so only the beginning is shown. It
         cannot be saved from here to avoid losing the rest.
       </div>
-      <textarea v-model="draft" :readonly="!editable" spellcheck="false" />
+      <textarea
+        v-model="draft"
+        :readonly="!editable"
+        spellcheck="false"
+        aria-label="File contents"
+        @keydown="onEditorKey"
+      />
     </div>
 
     <div v-else class="listing card">
