@@ -120,3 +120,44 @@ func TestWaitGone(t *testing.T) {
 		t.Fatal("WaitGone did not notice the process exit")
 	}
 }
+
+func TestListKeepsEntriesWhoseIDNeedsSanitizing(t *testing.T) {
+	r := New(t.TempDir())
+	cmd := startHelper(t)
+	pid := cmd.Process.Pid
+	const id = "survival server/2"
+	if err := r.Register(Entry{InstanceID: id, PID: pid, StartedAt: time.Now(), PIDStartMS: PidStartMS(pid)}); err != nil {
+		t.Fatal(err)
+	}
+	list := r.List()
+	if len(list) != 1 {
+		t.Fatalf("List = %+v, want one entry", list)
+	}
+	if list[0].InstanceID != id {
+		t.Fatalf("InstanceID = %q, want %q", list[0].InstanceID, id)
+	}
+}
+
+func TestListCleansStaleAndCorruptEntries(t *testing.T) {
+	r := New(t.TempDir())
+	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A dead PID and a corrupt file.
+	if err := os.WriteFile(r.path("dead"), []byte(`{"instance_id":"dead","pid":-1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(r.path("broken"), []byte("{oops"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if list := r.List(); len(list) != 0 {
+		t.Fatalf("List = %+v, want none", list)
+	}
+	entries, err := os.ReadDir(r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("%d stale files left behind", len(entries))
+	}
+}

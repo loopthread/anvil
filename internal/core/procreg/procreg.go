@@ -145,6 +145,11 @@ func (r *Registry) Remove(instanceID string) error {
 func (r *Registry) Get(instanceID string) (Entry, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.getLocked(instanceID)
+}
+
+// getLocked is Get with r.mu already held.
+func (r *Registry) getLocked(instanceID string) (Entry, bool) {
 	path := r.path(instanceID)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -164,15 +169,27 @@ func (r *Registry) List() []Entry {
 	if err != nil {
 		return nil
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var out []Entry
 	for _, de := range entries {
 		name := de.Name()
 		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasPrefix(name, ".") {
 			continue
 		}
-		if e, ok := r.Get(strings.TrimSuffix(name, ".json")); ok {
-			out = append(out, e)
+		// Read the entry directly: the file name is a sanitised form of the
+		// instance id and does not always match it exactly.
+		path := filepath.Join(r.Dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
 		}
+		var e Entry
+		if err := json.Unmarshal(data, &e); err != nil || !e.Alive() {
+			_ = os.Remove(path)
+			continue
+		}
+		out = append(out, e)
 	}
 	return out
 }
