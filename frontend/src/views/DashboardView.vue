@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { errorMessage } from "../lib/api";
-import { formatDuration } from "../lib/format";
+import { formatBytes, formatDuration } from "../lib/format";
 import {
   INSTANCE_ACTION_LABEL,
   controlInstance,
@@ -105,7 +105,7 @@ async function act(id: string, kind: InstanceAction) {
         <div v-if="isRunning(i.ID)" class="inst-stats">
           <span>{{ formatDuration(statusOf(i.ID).started_at) }}</span>
           <span>CPU {{ (statsOf(i.ID).cpu_percent ?? 0).toFixed(1) }}%</span>
-          <span>RAM {{ Math.round((statsOf(i.ID).rss_bytes ?? 0) / 1024 / 1024) }} MB</span>
+          <span>RAM {{ formatBytes(statsOf(i.ID).rss_bytes) }}</span>
         </div>
         <div v-else class="inst-stats muted">Stopped</div>
         <div class="inst-actions" @click.stop>

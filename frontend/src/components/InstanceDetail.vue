@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
-import { formatDuration } from "../lib/format";
+import { formatBytes, formatDuration } from "../lib/format";
 import {
   INSTANCE_ACTION_LABEL,
   controlInstance,
@@ -154,7 +154,7 @@ function onTabKey(e: KeyboardEvent) {
         <div v-if="running" class="live-row">
           <span class="live"><span class="dot" /> PID {{ status.pid ?? stats.pid ?? "—" }}</span>
           <span>CPU {{ (stats.cpu_percent ?? 0).toFixed(1) }}%</span>
-          <span>RAM {{ Math.round((stats.rss_bytes ?? 0) / 1024 / 1024) }} MB</span>
+          <span>RAM {{ formatBytes(stats.rss_bytes) }}</span>
           <span v-if="status.started_at">Uptime {{ formatDuration(status.started_at) }}</span>
         </div>
       </div>
