@@ -274,7 +274,7 @@ onMounted(() => {
 .warn-hint {
   border-color: rgba(255, 202, 107, 0.35);
   background: rgba(255, 202, 107, 0.06);
-  color: #ffca6b;
+  color: var(--warn);
 }
 .dir {
   flex: 1;

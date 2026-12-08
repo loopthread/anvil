@@ -140,7 +140,7 @@ onMounted(load);
 
 <template>
   <div class="props">
-    <div v-if="running" class="banner">
+    <div v-if="running" class="banner-warn">
       <Icon name="alert" :size="14" />
       The server is running. Changes take effect after a restart.
     </div>
@@ -251,17 +251,6 @@ onMounted(load);
   flex-direction: column;
   gap: 0.7rem;
   min-width: 0;
-}
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid rgba(255, 202, 107, 0.3);
-  border-radius: 8px;
-  background: rgba(255, 202, 107, 0.08);
-  color: #ffca6b;
-  font-size: 0.8rem;
 }
 .toolbar {
   display: flex;

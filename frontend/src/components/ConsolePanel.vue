@@ -230,7 +230,7 @@ onUnmounted(() => {
   color: #b9c4d8;
 }
 .log-line.warn {
-  color: #ffca6b;
+  color: var(--warn);
 }
 .log-line.error {
   color: #ff8a8a;
