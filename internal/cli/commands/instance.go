@@ -118,7 +118,12 @@ var instanceStartCmd = &cobra.Command{
 		go func() {
 			<-sigCh
 			fmt.Println("\nStopping...")
-			_ = state.Inst.Stop(id)
+			// Give a second Ctrl+C back its default meaning (force quit)
+			// while the graceful stop below is running.
+			signal.Stop(sigCh)
+			if err := state.Inst.Stop(id); err != nil {
+				fmt.Fprintln(os.Stderr, "stop:", err)
+			}
 		}()
 		for state.Inst.Status(id).Running {
 			time.Sleep(500 * time.Millisecond)
