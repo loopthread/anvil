@@ -146,9 +146,9 @@ onMounted(load);
     </div>
 
     <div class="toolbar">
-      <div class="search">
+      <div class="search search-box">
         <Icon name="search" :size="14" />
-        <input v-model="search" placeholder="Search properties…" />
+        <input v-model="search" placeholder="Search properties…" aria-label="Search properties" />
       </div>
       <span v-if="dirty" class="badge warn">unsaved</span>
       <button class="btn sm" :disabled="!dirty || saving" @click="load">Discard</button>
@@ -264,26 +264,9 @@ onMounted(load);
   background: var(--bg);
 }
 .search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   flex: 1;
   min-width: 180px;
   max-width: 360px;
-  padding-left: 0.55rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--muted);
-}
-.search input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  padding-left: 0;
-}
-.search input:focus {
-  box-shadow: none;
 }
 .groups {
   display: flex;

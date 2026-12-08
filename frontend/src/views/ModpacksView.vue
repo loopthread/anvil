@@ -182,11 +182,12 @@ async function doExport() {
   <div class="modpacks">
     <div class="card card-pad search-card">
       <div class="search-row">
-        <div class="search grow">
+        <div class="search search-box grow">
           <Icon name="search" :size="14" />
           <input
             v-model="query"
             placeholder="Search modpacks…"
+            aria-label="Search modpacks"
             @keyup.enter="search"
           />
         </div>
@@ -419,28 +420,7 @@ async function doExport() {
   align-items: center;
 }
 .search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   min-width: 180px;
-  padding-left: 0.55rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--muted);
-}
-.search:focus-within {
-  border-color: var(--primary);
-}
-.search input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  padding-left: 0;
-}
-.search input:focus {
-  box-shadow: none;
 }
 .mc {
   width: 130px;

@@ -96,9 +96,9 @@ onMounted(load);
 <template>
   <div class="mods">
     <div class="toolbar">
-      <div class="search">
+      <div class="search search-box">
         <Icon name="search" :size="14" />
-        <input v-model="search" placeholder="Search mods…" />
+        <input v-model="search" placeholder="Search mods…" aria-label="Search mods" />
       </div>
       <span class="tiny muted count">
         {{ entries.length }} mods · {{ enabledCount }} enabled
@@ -172,30 +172,9 @@ onMounted(load);
   flex-wrap: wrap;
 }
 .search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   flex: 1;
   max-width: 340px;
   min-width: 160px;
-  padding-left: 0.55rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--muted);
-}
-.search:focus-within {
-  border-color: var(--primary);
-}
-.search input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  padding-left: 0;
-}
-.search input:focus {
-  box-shadow: none;
 }
 .count {
   margin-left: auto;
