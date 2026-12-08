@@ -220,7 +220,7 @@ func Terminate(pid int) error {
 	if err != nil {
 		return err
 	}
-	return pr.Terminate()
+	return terminateProcess(pr)
 }
 
 // Kill forcibly ends a process and its descendants. Servers started through a
@@ -231,8 +231,7 @@ func Kill(pid int) error {
 	if err != nil {
 		return err
 	}
-	killDescendants(pr)
-	return pr.Kill()
+	return killTree(pr)
 }
 
 func killDescendants(pr *process.Process) {
