@@ -185,7 +185,7 @@ func (m *Manager) ImportPrism(ctx context.Context, dir, name string, port, memor
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("java ensure: %w", err)
 	}
-	if err := instance.InstallServer(ctx, info.Loader, serverDir, info.MCVersion, info.LoaderVersion, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, info.Loader, serverDir, info.MCVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("install server: %w", err)
 	}
 
@@ -580,7 +580,7 @@ func (m *Manager) ImportServerPack(ctx context.Context, zipPath, name string, po
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("java ensure: %w", err)
 	}
-	if err := instance.InstallServer(ctx, loader, serverDir, mcVersion, loaderVersion, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, loader, serverDir, mcVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("install server: %w", err)
 	}
 	mods, err := extractServerPack(ctx, zipPath, serverDir, task)
