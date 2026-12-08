@@ -112,7 +112,9 @@ onMounted(load);
     </div>
 
     <div v-if="error" class="error-box">{{ error }}</div>
-    <div v-else-if="loading && !entries.length" class="muted small">Reading mods…</div>
+    <div v-else-if="loading && !entries.length" class="muted small loading">
+      <span class="spinner" /> Reading mods…
+    </div>
 
     <ul v-else-if="filtered.length" class="mod-list">
       <li v-for="e in filtered" :key="e.FileName" :class="{ off: !e.Enabled }">

@@ -80,7 +80,9 @@ async function act(id: string, kind: "start" | "stop" | "restart") {
       </button>
     </div>
 
-    <div v-if="store.loading && !store.instances.length" class="muted small">Loading instances…</div>
+    <div v-if="store.loading && !store.instances.length" class="muted small loading">
+      <span class="spinner" /> Loading instances…
+    </div>
 
     <div v-else-if="store.instances.length" class="grid">
       <article

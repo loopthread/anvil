@@ -166,7 +166,9 @@ onMounted(load);
         :instance-id="instanceId"
       />
 
-      <div v-if="loading && !backups.length" class="muted small">Loading backups…</div>
+      <div v-if="loading && !backups.length" class="muted small loading">
+        <span class="spinner" /> Loading backups…
+      </div>
       <ul v-else-if="backups.length" class="backup-list">
         <li v-for="b in backups" :key="b.ID">
           <div class="backup-info">
@@ -207,7 +209,9 @@ onMounted(load);
     <div v-if="error" class="error-box">{{ error }}</div>
 
     <Modal v-if="crashOpen" :title="baseName(crashPath)" wide @close="crashOpen = false">
-      <div v-if="crashLoading" class="muted small">Loading crash report…</div>
+      <div v-if="crashLoading" class="muted small loading">
+        <span class="spinner" /> Loading crash report…
+      </div>
       <pre v-else class="crash-content">{{ crashContent }}</pre>
     </Modal>
   </div>

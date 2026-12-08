@@ -146,7 +146,9 @@ onMounted(loadPlayers);
       </div>
 
       <div v-if="!running" class="hint">Start the server to see and manage players.</div>
-      <div v-else-if="loading && !players" class="muted small">Loading players…</div>
+      <div v-else-if="loading && !players" class="muted small loading">
+        <span class="spinner" /> Loading players…
+      </div>
       <div v-else-if="!online.length" class="muted small empty">No players online.</div>
       <ul v-else class="player-list">
         <li v-for="p in online" :key="p">

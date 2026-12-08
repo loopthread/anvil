@@ -164,7 +164,9 @@ onMounted(load);
     </div>
 
     <div v-if="error" class="error-box">{{ error }}</div>
-    <div v-else-if="loading && !doc" class="muted small">Loading…</div>
+    <div v-else-if="loading && !doc" class="muted small loading">
+      <span class="spinner" /> Loading…
+    </div>
     <div v-else-if="!groups.length" class="empty-state">
       <Icon name="settings" :size="20" />
       <strong>No matching properties</strong>

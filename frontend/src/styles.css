@@ -437,6 +437,12 @@ input[type="number"] {
   color: var(--muted);
   font-size: 0.8rem;
 }
+/* Inline "Loading…" row with a spinner. */
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 /* Inline warning banner (server running, edits not applied yet, ...). */
 .banner-warn {
   display: flex;

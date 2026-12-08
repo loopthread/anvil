@@ -191,7 +191,9 @@ onMounted(() => list(""));
     </div>
 
     <div v-else class="listing card">
-      <div v-if="loading && !entries.length" class="pad muted small">Loading…</div>
+      <div v-if="loading && !entries.length" class="pad muted small loading">
+        <span class="spinner" /> Loading…
+      </div>
       <div v-else-if="!entries.length" class="empty-state">
         <Icon name="folder" :size="20" />
         <strong>Empty directory</strong>

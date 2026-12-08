@@ -93,6 +93,7 @@ onMounted(() => {
 
 <template>
   <div class="settings">
+    <div v-if="settings.error" class="error-box">{{ settings.error }}</div>
     <section class="card card-pad section">
       <div class="section-head">
         <span class="section-icon"><Icon name="server" :size="16" /></span>

@@ -156,7 +156,9 @@ onMounted(() => {
 
     <TaskProgress kinds="java-remove" />
 
-    <div v-if="loading && !runtimes.length" class="muted small">Scanning runtimes…</div>
+    <div v-if="loading && !runtimes.length" class="muted small loading">
+      <span class="spinner" /> Scanning runtimes…
+    </div>
 
     <div v-else-if="runtimes.length" class="runtime-list">
       <div v-for="rt in runtimes" :key="rt.ID" class="runtime card">

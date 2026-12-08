@@ -57,8 +57,8 @@ watch(
 
     <div class="layout">
       <aside class="list-pane card">
-        <div v-if="store.loading && !store.instances.length" class="pane-empty muted small">
-          Loading…
+        <div v-if="store.loading && !store.instances.length" class="pane-empty muted small loading">
+          <span class="spinner" /> Loading…
         </div>
         <div v-else-if="!filtered.length" class="pane-empty muted small">
           {{ store.instances.length ? "No matches." : "No instances yet." }}

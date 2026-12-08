@@ -253,7 +253,9 @@ async function doExport() {
           </div>
           <p v-if="selected.Description" class="detail-desc">{{ selected.Description }}</p>
 
-          <div v-if="versionsLoading" class="muted small">Loading versions…</div>
+          <div v-if="versionsLoading" class="muted small loading">
+            <span class="spinner" /> Loading versions…
+          </div>
           <template v-else-if="versions.length">
             <label class="field">
               <span>Version</span>
