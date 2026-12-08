@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 import { resolveConfirm, useConfirmState } from "../lib/confirm";
+import { trapTab } from "../lib/focus";
 
 const state = useConfirmState();
+const dialog = ref<HTMLElement | null>(null);
 const confirmBtn = ref<HTMLButtonElement | null>(null);
 const cancelBtn = ref<HTMLButtonElement | null>(null);
+
+function onKey(e: KeyboardEvent) {
+  trapTab(e, dialog.value);
+}
 
 // Focus the safe choice for destructive prompts, the primary one otherwise.
 watch(
@@ -20,7 +26,15 @@ watch(
 <template>
   <Transition name="fade">
     <div v-if="state.open" class="overlay" @click.self="resolveConfirm(false)">
-      <div class="dialog card" role="alertdialog" aria-modal="true" :aria-label="state.title">
+      <div
+        ref="dialog"
+        class="dialog card"
+        role="alertdialog"
+        aria-modal="true"
+        :aria-label="state.title"
+        tabindex="-1"
+        @keydown="onKey"
+      >
         <h3>{{ state.title }}</h3>
         <p v-if="state.message">{{ state.message }}</p>
         <p v-if="state.detail" class="mono tiny detail">{{ state.detail }}</p>

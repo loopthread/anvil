@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useConfirmState } from "../lib/confirm";
+import { trapTab } from "../lib/focus";
 import Icon from "./Icon.vue";
 
 withDefaults(defineProps<{ title: string; wide?: boolean }>(), { wide: false });
@@ -10,8 +11,10 @@ const root = ref<HTMLElement | null>(null);
 let previousFocus: HTMLElement | null = null;
 
 function onKey(e: KeyboardEvent) {
-  // A confirm dialog layered above the modal handles its own Escape.
-  if (e.key === "Escape" && !confirmState.open) emit("close");
+  // A confirm dialog layered above the modal handles its own Escape and focus.
+  if (confirmState.open) return;
+  if (e.key === "Escape") emit("close");
+  trapTab(e, root.value);
 }
 
 onMounted(async () => {
