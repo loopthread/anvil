@@ -73,17 +73,14 @@ func (m *Manager) Delete(id string, deleteFiles bool) (err error) {
 		task.Stage("Stopping the server")
 		_ = m.stop(id, task)
 	}
-	task.Stage("Removing the instance")
-	if err := m.Repo().Delete(id); err != nil {
-		return err
-	}
 	if deleteFiles {
 		task.Stage("Deleting server files")
 		if err := progress.RemoveAll(task.Ctx(context.Background()), filepath.Join(m.Paths.Instances, in.ID), task); err != nil {
 			return err
 		}
 	}
-	return nil
+	task.Stage("Removing the instance")
+	return m.Repo().Delete(id)
 }
 
 func (m *Manager) Create(ctx context.Context, req CreateRequest) (Instance, error) {
@@ -210,9 +207,17 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	if err := m.Repo().Create(in); err != nil {
 		return Instance{}, err
 	}
-	// write server.properties
-	_ = WriteServerProperties(serverDir, in)
-	_ = WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in)
+	// Write the on-disk configuration; if it fails the instance would be
+	// half-created, so drop the record and let the deferred cleanup remove
+	// the directory.
+	if err := WriteServerProperties(serverDir, in); err != nil {
+		_ = m.Repo().Delete(in.ID)
+		return Instance{}, fmt.Errorf("write server.properties: %w", err)
+	}
+	if err := WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in); err != nil {
+		_ = m.Repo().Delete(in.ID)
+		return Instance{}, fmt.Errorf("write instance.toml: %w", err)
+	}
 	in.Paths = m.Paths
 	created = true
 	task.SetInstanceID(in.ID)

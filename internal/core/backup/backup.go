@@ -270,7 +270,21 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err e
 	return instance.WriteServerProperties(serverDir, in)
 }
 
+// Delete removes a backup file. Only files inside the backups directory can
+// be deleted, so a caller cannot turn it into an arbitrary file delete.
 func (m *Manager) Delete(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	root, err := filepath.Abs(m.Paths.Backups)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("backup %q is outside the backups directory", path)
+	}
 	return os.Remove(path)
 }
 

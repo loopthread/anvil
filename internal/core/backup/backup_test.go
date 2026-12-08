@@ -189,6 +189,20 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+func TestDeleteOutsideBackups(t *testing.T) {
+	f := newFixture(t)
+	outside := filepath.Join(t.TempDir(), "keep.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Delete(outside); err == nil {
+		t.Fatal("expected an error for a file outside the backups directory")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("file outside the backups directory was deleted")
+	}
+}
+
 func TestRunScheduledRespectsInterval(t *testing.T) {
 	f := newFixture(t)
 	if err := f.instances.SetBackupInterval(f.id, 1); err != nil {
