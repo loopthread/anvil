@@ -89,21 +89,30 @@ export async function refreshInstances(showLoading = true): Promise<void> {
   }
 }
 
-export async function refreshStatuses(): Promise<void> {
-  await Promise.all(
-    state.instances.map(async (i) => {
-      try {
-        const [st, stats] = await Promise.all([
-          InstanceService.Status(i.ID),
-          InstanceService.Stats(i.ID),
-        ]);
-        state.statuses[i.ID] = (st ?? {}) as InstanceStatus;
-        state.stats[i.ID] = (stats ?? {}) as InstanceStats;
-      } catch {
-        // Transient: an instance may vanish while we poll.
-      }
-    }),
-  );
+let statusRefresh: Promise<void> | null = null;
+
+/** Refresh status and stats; overlapping polls share one request round. */
+export function refreshStatuses(): Promise<void> {
+  if (statusRefresh) return statusRefresh;
+  statusRefresh = (async () => {
+    await Promise.all(
+      state.instances.map(async (i) => {
+        try {
+          const [st, stats] = await Promise.all([
+            InstanceService.Status(i.ID),
+            InstanceService.Stats(i.ID),
+          ]);
+          state.statuses[i.ID] = (st ?? {}) as InstanceStatus;
+          state.stats[i.ID] = (stats ?? {}) as InstanceStats;
+        } catch {
+          // Transient: an instance may vanish while we poll.
+        }
+      }),
+    );
+  })().finally(() => {
+    statusRefresh = null;
+  });
+  return statusRefresh;
 }
 
 export function startPolling(intervalMs = 4000): void {

@@ -27,6 +27,7 @@ const state = reactive<ConfirmState>({
 });
 
 let resolver: ((r: ConfirmResult) => void) | null = null;
+let restoreFocus: HTMLElement | null = null;
 
 function onKey(e: KeyboardEvent) {
   if (e.key === "Escape") resolveConfirm(false);
@@ -40,6 +41,7 @@ export function confirmAction(opts: ConfirmOptions): Promise<ConfirmResult> {
     checkbox: opts.checkbox ?? undefined,
     checked: opts.checkbox?.checked ?? false,
   });
+  restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   document.addEventListener("keydown", onKey);
   return new Promise<ConfirmResult>((resolve) => {
     resolver = resolve;
@@ -54,6 +56,8 @@ export function resolveConfirm(ok: boolean): void {
   const result = { ok, checked: state.checked };
   state.open = false;
   resolve(result);
+  restoreFocus?.focus();
+  restoreFocus = null;
 }
 
 export function useConfirmState() {
