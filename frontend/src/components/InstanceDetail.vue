@@ -156,7 +156,8 @@ watch(
         </button>
         <span class="action-sep" />
         <button class="btn danger sm" :disabled="!!busy" @click="remove">
-          <Icon name="trash" :size="12" />
+          <span v-if="busy === 'delete'" class="spinner" />
+          <Icon v-else name="trash" :size="12" />
           Delete
         </button>
       </div>

@@ -181,6 +181,7 @@ onMounted(loadPlayers);
           :disabled="!running"
         />
         <button class="btn primary sm" type="submit" :disabled="!running || !playerName.trim()">
+          <span v-if="busy" class="spinner" />
           Apply
         </button>
       </form>

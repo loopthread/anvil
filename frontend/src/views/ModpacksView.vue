@@ -342,9 +342,11 @@ async function doExport() {
               :title="i.ModpackID ? '' : 'Imported packs are not linked to a provider'"
               @click="sync(i.ID)"
             >
-              <Icon name="restart" :size="11" /> Sync
+              <span v-if="busy[i.ID] === 'sync'" class="spinner" />
+              <Icon v-else name="restart" :size="11" />
+              Sync
             </button>
-            <button class="btn xs" @click="openExport(i.ID, i.Name)">
+            <button class="btn xs" :disabled="!!busy[i.ID]" @click="openExport(i.ID, i.Name)">
               <Icon name="upload" :size="11" /> Export
             </button>
           </div>

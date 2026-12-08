@@ -155,7 +155,10 @@ onMounted(load);
           <input v-model.number="intervalHours" type="number" min="0" max="720" class="hours" />
           <span class="muted small">hours (0 = off)</span>
         </label>
-        <button class="btn xs" :disabled="busy === 'interval'" @click="saveInterval">Save</button>
+        <button class="btn xs" :disabled="busy === 'interval'" @click="saveInterval">
+          <span v-if="busy === 'interval'" class="spinner" />
+          Save
+        </button>
       </div>
 
       <TaskProgress
@@ -173,8 +176,14 @@ onMounted(load);
             </span>
           </div>
           <div class="row">
-            <button class="btn xs" :disabled="!!busy" @click="restore(b)">Restore</button>
-            <button class="btn xs danger" :disabled="!!busy" @click="remove(b)">Delete</button>
+            <button class="btn xs" :disabled="!!busy" @click="restore(b)">
+              <span v-if="busy === 'restore:' + b.ID" class="spinner" />
+              Restore
+            </button>
+            <button class="btn xs danger" :disabled="!!busy" @click="remove(b)">
+              <span v-if="busy === 'delete:' + b.ID" class="spinner" />
+              Delete
+            </button>
           </div>
         </li>
       </ul>

@@ -116,14 +116,16 @@ async function act(id: string, kind: "start" | "stop" | "restart") {
             Start
           </button>
           <button class="btn xs" :disabled="!isRunning(i.ID) || !!busy[i.ID]" @click="act(i.ID, 'stop')">
-            <Icon name="stop" :size="11" /> Stop
+            <span v-if="busy[i.ID] === 'stop'" class="spinner" />
+            <Icon v-else name="stop" :size="11" /> Stop
           </button>
           <button
             class="btn xs"
             :disabled="!isRunning(i.ID) || !!busy[i.ID]"
             @click="act(i.ID, 'restart')"
           >
-            <Icon name="restart" :size="11" /> Restart
+            <span v-if="busy[i.ID] === 'restart'" class="spinner" />
+            <Icon v-else name="restart" :size="11" /> Restart
           </button>
           <button class="btn xs ghost" @click="emit('open-instance', i.ID)">
             <Icon name="terminal" :size="11" /> Console
