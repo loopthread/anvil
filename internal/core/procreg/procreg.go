@@ -155,6 +155,30 @@ func (r *Registry) Remove(instanceID string) error {
 	return err
 }
 
+// RemoveIf deletes the entry for instanceID only when it still describes pid.
+// A process that has exited must not remove its successor's entry.
+func (r *Registry) RemoveIf(instanceID string, pid int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	path := r.path(instanceID)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var e Entry
+	if err := json.Unmarshal(data, &e); err != nil || e.PID != pid {
+		return nil
+	}
+	err = os.Remove(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
+
 // Get returns the live entry for an instance. Stale or corrupt entries are
 // deleted and reported as absent.
 func (r *Registry) Get(instanceID string) (Entry, bool) {

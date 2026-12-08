@@ -242,6 +242,29 @@ func TestRegisterReplacesStaleEntry(t *testing.T) {
 	}
 }
 
+func TestRemoveIf(t *testing.T) {
+	r := New(t.TempDir())
+	cmd := startHelper(t)
+	if err := r.Register(Entry{InstanceID: "x", PID: cmd.Process.Pid, PIDStartMS: PidStartMS(cmd.Process.Pid)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RemoveIf("x", cmd.Process.Pid+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Get("x"); !ok {
+		t.Fatal("entry was removed for a different pid")
+	}
+	if err := r.RemoveIf("x", cmd.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Get("x"); ok {
+		t.Fatal("entry still present")
+	}
+	if err := r.RemoveIf("x", cmd.Process.Pid); err != nil {
+		t.Fatalf("removing a missing entry should be a no-op: %v", err)
+	}
+}
+
 func TestListKeepsEntriesWhoseIDNeedsSanitizing(t *testing.T) {
 	r := New(t.TempDir())
 	cmd := startHelper(t)

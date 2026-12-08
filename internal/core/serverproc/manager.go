@@ -150,7 +150,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 		if err := m.registry.Register(entry); err != nil {
 			cancel()
-			_ = cmd.Process.Kill()
+			_ = procreg.Kill(cmd.Process.Pid)
 			_ = cmd.Wait() // reap the killed child
 			p.mu.Lock()
 			p.exited = true
@@ -181,7 +181,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		p.mu.Unlock()
 		p.closeLog()
 		if m.registry != nil {
-			_ = m.registry.Remove(spec.InstanceID)
+			_ = m.registry.RemoveIf(spec.InstanceID, cmd.Process.Pid)
 		}
 		if m.events != nil {
 			m.events.Publish("instance.exit."+spec.InstanceID, map[string]any{"code": exitCode})
@@ -350,19 +350,19 @@ func (p *managed) waitExit(seconds int) bool {
 func (m *Manager) stopExternal(entry procreg.Entry) error {
 	if err := procreg.Terminate(entry.PID); err == nil {
 		if entry.WaitGone(20 * time.Second) {
-			_ = m.registry.Remove(entry.InstanceID)
+			_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 			return nil
 		}
 	}
 	if !entry.Alive() {
-		_ = m.registry.Remove(entry.InstanceID)
+		_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 		return nil
 	}
 	if err := procreg.Kill(entry.PID); err != nil && entry.Alive() {
 		return fmt.Errorf("could not stop instance %s (pid %d): %w", entry.InstanceID, entry.PID, err)
 	}
 	entry.WaitGone(5 * time.Second)
-	_ = m.registry.Remove(entry.InstanceID)
+	_ = m.registry.RemoveIf(entry.InstanceID, entry.PID)
 	return nil
 }
 
