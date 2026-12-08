@@ -26,6 +26,7 @@ const crashContent = ref("");
 const crashLoading = ref(false);
 
 const instance = computed(() => store.instances.find((i) => i.ID === props.instanceId));
+const savedInterval = computed(() => instance.value?.BackupIntervalHours ?? 0);
 
 async function load() {
   if (!props.instanceId) return;
@@ -97,14 +98,15 @@ async function remove(b: Backup) {
 }
 
 async function saveInterval() {
+  // The input is free-form; keep the value inside the supported range.
+  const hours = Math.max(0, Math.min(720, Math.round(intervalHours.value || 0)));
+  intervalHours.value = hours;
   busy.value = "interval";
   try {
-    await BackupService.SetBackupInterval(props.instanceId, intervalHours.value);
+    await BackupService.SetBackupInterval(props.instanceId, hours);
     await refreshInstances(false);
     toast(
-      intervalHours.value > 0
-        ? `Automatic backups every ${intervalHours.value}h`
-        : "Automatic backups disabled",
+      hours > 0 ? `Automatic backups every ${hours}h` : "Automatic backups disabled",
       "success",
     );
   } catch (e) {
@@ -155,7 +157,11 @@ onMounted(load);
           <input v-model.number="intervalHours" type="number" min="0" max="720" class="hours" />
           <span class="muted small">hours (0 = off)</span>
         </label>
-        <button class="btn xs" :disabled="busy === 'interval'" @click="saveInterval">
+        <button
+          class="btn xs"
+          :disabled="busy === 'interval' || intervalHours === savedInterval"
+          @click="saveInterval"
+        >
           <span v-if="busy === 'interval'" class="spinner" />
           Save
         </button>

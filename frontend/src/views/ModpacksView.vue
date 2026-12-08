@@ -80,6 +80,7 @@ const loaders = [
 ];
 
 async function search() {
+  if (searching.value) return;
   searching.value = true;
   error.value = "";
   try {

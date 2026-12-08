@@ -159,6 +159,7 @@ async function doImport() {
             "
             spellcheck="false"
             @change="inspect"
+            @keyup.enter="inspect"
           />
           <button class="btn sm" @click="browse">
             <Icon name="folder" :size="12" /> Browse…
