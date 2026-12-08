@@ -42,6 +42,7 @@ async function load() {
 }
 
 async function toggle(entry: ModEntry) {
+  if (busy.value) return;
   busy.value = entry.FileName;
   try {
     await ModsService.SetEnabled(props.instanceId, entry.FileName, !entry.Enabled);
@@ -54,6 +55,7 @@ async function toggle(entry: ModEntry) {
 }
 
 async function remove(entry: ModEntry) {
+  if (busy.value) return;
   const r = await confirmAction({
     title: `Remove ${entry.Name || entry.FileName}?`,
     message: "The mod file is deleted from this instance.",
@@ -138,10 +140,10 @@ onMounted(load);
           <span v-else class="tiny muted">Manually managed</span>
         </div>
         <div class="row wrap mod-actions">
-          <button class="btn xs" :disabled="busy === e.FileName" @click="toggle(e)">
+          <button class="btn xs" :disabled="!!busy" @click="toggle(e)">
             {{ e.Enabled ? "Disable" : "Enable" }}
           </button>
-          <button class="btn xs danger" :disabled="busy === e.FileName" @click="remove(e)">
+          <button class="btn xs danger" :disabled="!!busy" @click="remove(e)">
             <Icon name="trash" :size="11" />
             Remove
           </button>

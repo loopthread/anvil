@@ -107,7 +107,7 @@ async function act(id: string, kind: InstanceAction) {
           <span>CPU {{ (statsOf(i.ID).cpu_percent ?? 0).toFixed(1) }}%</span>
           <span>RAM {{ Math.round((statsOf(i.ID).rss_bytes ?? 0) / 1024 / 1024) }} MB</span>
         </div>
-        <div v-else class="inst-stats muted">Not running</div>
+        <div v-else class="inst-stats muted">Stopped</div>
         <div class="inst-actions" @click.stop>
           <button
             class="btn xs primary"

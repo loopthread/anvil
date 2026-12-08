@@ -98,6 +98,7 @@ async function remove(b: Backup) {
 }
 
 async function saveInterval() {
+  if (busy.value) return;
   // The input is free-form; keep the value inside the supported range.
   const hours = Math.max(0, Math.min(720, Math.round(intervalHours.value || 0)));
   intervalHours.value = hours;

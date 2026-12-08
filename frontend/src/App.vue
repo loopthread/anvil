@@ -148,7 +148,9 @@ onUnmounted(() => {
             <span class="dot" :class="runningCount ? 'on' : 'off'" />
             {{ runningCount }} running
           </div>
-          <div class="side-line muted">{{ store.instances.length }} instances total</div>
+          <div class="side-line muted">
+            {{ store.instances.length }} instance{{ store.instances.length === 1 ? "" : "s" }} total
+          </div>
         </div>
         <div class="version">Anvil v0.1.0-dev</div>
       </div>

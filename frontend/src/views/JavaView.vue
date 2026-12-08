@@ -123,7 +123,11 @@ onMounted(() => {
             </option>
           </select>
         </label>
-        <button class="btn primary" :disabled="installing || selectedInstalled" @click="install">
+        <button
+          class="btn primary"
+          :disabled="installing || selectedInstalled || !!updating || !!removing"
+          @click="install"
+        >
           <span v-if="installing" class="spinner" />
           <Icon v-else-if="selectedInstalled" name="check" :size="13" />
           <Icon v-else name="download" :size="13" />
@@ -183,7 +187,7 @@ onMounted(() => {
           <button
             class="btn xs"
             :class="{ primary: updateFor(rt)?.Available }"
-            :disabled="!!removing || !!updating"
+            :disabled="!!removing || !!updating || installing"
             :title="
               updateFor(rt)?.Available
                 ? `Update to ${updateFor(rt)?.Latest}`
@@ -195,7 +199,11 @@ onMounted(() => {
             <Icon v-else name="refresh" :size="11" />
             Update
           </button>
-          <button class="btn xs danger" :disabled="!!removing || !!updating" @click="remove(rt)">
+          <button
+            class="btn xs danger"
+            :disabled="!!removing || !!updating || installing"
+            @click="remove(rt)"
+          >
             <span v-if="removing === rt.ID" class="spinner" />
             <Icon v-else name="trash" :size="11" />
             Remove

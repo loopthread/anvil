@@ -114,6 +114,9 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
   gap: 0.45rem;
   padding: 0 0.15rem 0.45rem;
 }
+.dock-head .btn.icon svg {
+  transform: rotate(90deg);
+}
 .dock-title {
   display: inline-flex;
   align-items: center;
