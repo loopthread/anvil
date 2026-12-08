@@ -2,11 +2,14 @@ package download
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/loopthread/anvil/internal/core/events"
@@ -64,5 +67,49 @@ func TestToFileCancelled(t *testing.T) {
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatal("destination should not exist after cancellation")
+	}
+}
+
+func TestToFileVerified(t *testing.T) {
+	const body = "verified content"
+	sum := sha256.Sum256([]byte(body))
+	want := hex.EncodeToString(sum[:])
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "file.txt")
+	if err := ToFileVerified(context.Background(), srv.Client(), srv.URL, dest, nil, nil, "sha256", strings.ToUpper(want)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil || string(got) != body {
+		t.Fatalf("content = %q, %v", got, err)
+	}
+}
+
+func TestToFileVerifiedMismatch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "actual")
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "file.txt")
+	err := ToFileVerified(context.Background(), srv.Client(), srv.URL, dest, nil, nil, "sha1", strings.Repeat("0", 40))
+	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("err = %v, want checksum mismatch", err)
+	}
+	for _, p := range []string{dest, dest + ".part"} {
+		if _, statErr := os.Stat(p); !os.IsNotExist(statErr) {
+			t.Errorf("%s should not exist after a failed verification", p)
+		}
+	}
+}
+
+func TestToFileVerifiedUnknownAlgorithm(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "file.txt")
+	if err := ToFileVerified(context.Background(), nil, "http://127.0.0.1:1/x", dest, nil, nil, "crc32", "1234"); err == nil {
+		t.Fatal("expected an unsupported algorithm error")
 	}
 }

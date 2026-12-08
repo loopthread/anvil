@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/loopthread/anvil/internal/core/httpx"
 )
 
 const versionManifestURL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
@@ -26,11 +28,11 @@ type manifestVersion struct {
 
 // fetchVersionManifest returns Mojang's version manifest, newest first.
 func fetchVersionManifest(ctx context.Context) ([]manifestVersion, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionManifestURL, nil)
+	req, err := httpx.NewRequest(ctx, http.MethodGet, versionManifestURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpx.API.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -87,11 +89,11 @@ func ResolveJavaMajor(ctx context.Context, mcVersion string) (int, bool) {
 	if versionURL == "" {
 		return 0, false
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionURL, nil)
+	req, err := httpx.NewRequest(ctx, http.MethodGet, versionURL, nil)
 	if err != nil {
 		return 0, false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpx.API.Do(req)
 	if err != nil {
 		return 0, false
 	}

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/httpx"
 	"github.com/loopthread/anvil/internal/core/java"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
@@ -21,8 +22,20 @@ func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion,
 	case LoaderVanilla:
 		return installVanilla(ctx, serverDir, mcVersion, task)
 	case LoaderFabric:
+		if loaderVersion == "" {
+			var err error
+			if loaderVersion, err = LatestFabricLoader(mcVersion); err != nil {
+				return err
+			}
+		}
 		return installFabric(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderForge:
+		if loaderVersion == "" {
+			var err error
+			if loaderVersion, err = latestForgeVersion(mcVersion); err != nil {
+				return err
+			}
+		}
 		return installForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	default:
 		return fmt.Errorf("unsupported loader %s", loader)
@@ -45,16 +58,23 @@ func installVanilla(ctx context.Context, serverDir, mcVersion string, task *prog
 	if versionURL == "" {
 		return fmt.Errorf("mc version %s not found", mcVersion)
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", versionURL, nil)
-	vresp, err := http.DefaultClient.Do(req)
+	req, err := httpx.NewRequest(ctx, "GET", versionURL, nil)
+	if err != nil {
+		return err
+	}
+	vresp, err := httpx.API.Do(req)
 	if err != nil {
 		return err
 	}
 	defer vresp.Body.Close()
+	if vresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("minecraft version metadata status %d", vresp.StatusCode)
+	}
 	var vjson struct {
 		Downloads struct {
 			Server struct {
-				URL string `json:"url"`
+				URL  string `json:"url"`
+				SHA1 string `json:"sha1"`
 			} `json:"server"`
 		} `json:"downloads"`
 	}
@@ -66,7 +86,7 @@ func installVanilla(ctx context.Context, serverDir, mcVersion string, task *prog
 	}
 	dest := filepath.Join(serverDir, "server.jar")
 	task.Stage("Downloading server jar")
-	return download.ToFile(ctx, nil, vjson.Downloads.Server.URL, dest, nil, task)
+	return download.ToFileVerified(ctx, nil, vjson.Downloads.Server.URL, dest, nil, task, "sha1", vjson.Downloads.Server.SHA1)
 }
 
 func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
@@ -114,21 +134,13 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 }
 
 func LatestFabricLoader(mcVersion string) (string, error) {
-	resp, err := http.Get("https://meta.fabricmc.net/v2/versions/loader/" + mcVersion)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fabric meta status %d", resp.StatusCode)
-	}
 	var loaders []struct {
 		Loader struct {
 			Version string `json:"version"`
 			Stable  bool   `json:"stable"`
 		} `json:"loader"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&loaders); err != nil {
+	if err := fetchJSON("https://meta.fabricmc.net/v2/versions/loader/"+mcVersion, &loaders); err != nil {
 		return "", err
 	}
 	for _, l := range loaders {
@@ -143,19 +155,11 @@ func LatestFabricLoader(mcVersion string) (string, error) {
 }
 
 func latestFabricInstaller() (string, error) {
-	resp, err := http.Get("https://meta.fabricmc.net/v2/versions/installer")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fabric meta status %d", resp.StatusCode)
-	}
 	var installers []struct {
 		Version string `json:"version"`
 		Stable  bool   `json:"stable"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&installers); err != nil {
+	if err := fetchJSON("https://meta.fabricmc.net/v2/versions/installer", &installers); err != nil {
 		return "", err
 	}
 	for _, i := range installers {
@@ -170,18 +174,10 @@ func latestFabricInstaller() (string, error) {
 }
 
 func latestForgeVersion(mcVersion string) (string, error) {
-	resp, err := http.Get("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("forge promotions status %d", resp.StatusCode)
-	}
 	var promo struct {
 		Promos map[string]string `json:"promos"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&promo); err != nil {
+	if err := fetchJSON("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json", &promo); err != nil {
 		return "", err
 	}
 	if v, ok := promo.Promos[mcVersion+"-recommended"]; ok {
@@ -191,6 +187,24 @@ func latestForgeVersion(mcVersion string) (string, error) {
 		return v, nil
 	}
 	return "", fmt.Errorf("no forge version for %s", mcVersion)
+}
+
+// fetchJSON GETs url and decodes its JSON body. It is used by the small
+// metadata lookups that have no caller context.
+func fetchJSON(url string, out any) error {
+	req, err := httpx.NewRequest(context.Background(), http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := httpx.API.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("request %s: status %d", url, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
 func runtimeScript(serverDir string) string {

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +18,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/archive"
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/httpx"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
 
@@ -384,8 +384,11 @@ func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.T
 
 	task.Stage(fmt.Sprintf("Resolving Temurin Java %d", major))
 	url := fmt.Sprintf("%s/v3/assets/feature_releases/%d/ga?architecture=%s&image_type=jre&os=%s&page=0&page_size=1&sort_method=DEFAULT&sort_order=DESC&vendor=adoptium", m.adoptiumBase(), major, arch, osName)
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
-	resp, err := http.DefaultClient.Do(req)
+	req, err := httpx.NewRequest(ctx, "GET", url, nil)
+	if err != nil {
+		return release{}, err
+	}
+	resp, err := httpx.API.Do(req)
 	if err != nil {
 		return release{}, err
 	}
