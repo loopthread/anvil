@@ -130,6 +130,9 @@ var instanceStartCmd = &cobra.Command{
 		}
 		time.Sleep(600 * time.Millisecond) // let the follower print the final lines
 		close(done)
+		if st := state.Inst.Status(id); st.HasExited && st.ExitCode != 0 {
+			fmt.Printf("Instance exited with code %d\n", st.ExitCode)
+		}
 		fmt.Println("Instance stopped.")
 		return nil
 	},

@@ -171,7 +171,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 	go func() {
 		defer logWG.Done()
 		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
 			m.logLine(p, sc.Text())
 		}
@@ -179,7 +179,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 	go func() {
 		defer logWG.Done()
 		sc := bufio.NewScanner(stderr)
-		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
 			m.logLine(p, "[ERR] "+sc.Text())
 		}
