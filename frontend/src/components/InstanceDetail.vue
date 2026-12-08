@@ -4,13 +4,15 @@ import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
 import { formatDuration } from "../lib/format";
 import {
+  INSTANCE_ACTION_LABEL,
+  controlInstance,
   isRunning,
   refreshInstances,
-  refreshStatuses,
   statsOf,
   statusOf,
   useInstanceStore,
 } from "../lib/store";
+import type { InstanceAction } from "../lib/store";
 import { confirmAction } from "../lib/confirm";
 import { canNavigate } from "../lib/guards";
 import { toast } from "../lib/toast";
@@ -54,17 +56,11 @@ const tabs = computed(() => {
   return list;
 });
 
-async function act(kind: "start" | "stop" | "restart") {
+async function act(kind: InstanceAction) {
   busy.value = kind;
   try {
-    if (kind === "start") await InstanceService.StartInstance(props.instance.ID);
-    else if (kind === "stop") await InstanceService.StopInstance(props.instance.ID);
-    else await InstanceService.RestartInstance(props.instance.ID);
-    toast(
-      kind === "start" ? "Started" : kind === "stop" ? "Stopped" : "Restarted",
-      "success",
-    );
-    await refreshStatuses();
+    await controlInstance(props.instance.ID, kind);
+    toast(INSTANCE_ACTION_LABEL[kind], "success");
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
@@ -75,11 +71,13 @@ async function act(kind: "start" | "stop" | "restart") {
 async function remove() {
   const r = await confirmAction({
     title: `Delete “${props.instance.Name}”?`,
-    message: "This removes the instance from Anvil. This cannot be undone.",
+    message: running.value
+      ? "The server is running and will be stopped. This cannot be undone."
+      : "This removes the instance from Anvil. This cannot be undone.",
     detail: props.instance.ID,
     confirmLabel: "Delete",
     danger: true,
-    checkbox: { label: "Also delete the server files on disk", checked: true },
+    checkbox: { label: "Also delete the server files on disk", checked: false },
   });
   if (!r.ok) return;
   busy.value = "delete";

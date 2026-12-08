@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { InstanceService, errorMessage } from "../lib/api";
+import { errorMessage } from "../lib/api";
 import { formatDuration } from "../lib/format";
 import {
+  INSTANCE_ACTION_LABEL,
+  controlInstance,
   isRunning,
-  refreshStatuses,
   runningCount,
   statsOf,
   statusOf,
   useInstanceStore,
 } from "../lib/store";
+import type { InstanceAction } from "../lib/store";
 import { toast } from "../lib/toast";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
@@ -24,14 +26,11 @@ const modpackCount = computed(
   () => store.instances.filter((i) => i.ModpackID || i.ModpackName).length,
 );
 
-async function act(id: string, kind: "start" | "stop" | "restart") {
+async function act(id: string, kind: InstanceAction) {
   busy.value[id] = kind;
   try {
-    if (kind === "start") await InstanceService.StartInstance(id);
-    else if (kind === "stop") await InstanceService.StopInstance(id);
-    else await InstanceService.RestartInstance(id);
-    toast(kind === "start" ? "Started" : kind === "stop" ? "Stopped" : "Restarted", "success");
-    await refreshStatuses();
+    await controlInstance(id, kind);
+    toast(INSTANCE_ACTION_LABEL[kind], "success");
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {

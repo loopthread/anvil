@@ -127,6 +127,23 @@ export function stopPolling(): void {
   }
 }
 
+export type InstanceAction = "start" | "stop" | "restart";
+
+/** Past-tense labels for the action toasts. */
+export const INSTANCE_ACTION_LABEL: Record<InstanceAction, string> = {
+  start: "Started",
+  stop: "Stopped",
+  restart: "Restarted",
+};
+
+/** Start, stop or restart an instance and refresh its cached status. */
+export async function controlInstance(id: string, action: InstanceAction): Promise<void> {
+  if (action === "start") await InstanceService.StartInstance(id);
+  else if (action === "stop") await InstanceService.StopInstance(id);
+  else await InstanceService.RestartInstance(id);
+  await refreshStatuses();
+}
+
 /**
  * Load the Minecraft release list from Mojang's manifest (cached for the
  * session). Year-based versions like 26.3 show up automatically.
