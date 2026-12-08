@@ -1,7 +1,7 @@
 package serverproc
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -105,16 +105,6 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		cancel()
 		return err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		cancel()
-		return err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		cancel()
-		return err
-	}
 
 	p := &managed{
 		spec:      spec,
@@ -124,6 +114,10 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		startedAt: time.Now(),
 		logs:      newRing(2000),
 	}
+	stdoutSink := &lineSink{m: m, p: p}
+	stderrSink := &lineSink{m: m, p: p, prefix: "[ERR] "}
+	cmd.Stdout = stdoutSink
+	cmd.Stderr = stderrSink
 	if m.logDir != "" {
 		p.logPath = filepath.Join(m.logDir, safeFile(spec.InstanceID)+".log")
 		if fi, err := os.Stat(p.logPath); err == nil && fi.Size() > maxLogFileSize {
@@ -165,31 +159,12 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 	}
 
-	// stream logs
-	var logWG sync.WaitGroup
-	logWG.Add(2)
-	go func() {
-		defer logWG.Done()
-		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for sc.Scan() {
-			m.logLine(p, sc.Text())
-		}
-	}()
-	go func() {
-		defer logWG.Done()
-		sc := bufio.NewScanner(stderr)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for sc.Scan() {
-			m.logLine(p, "[ERR] "+sc.Text())
-		}
-	}()
-
+	// Log lines are written through lineSink: os/exec drains the pipes before
+	// Wait returns, so no output of a crashing server is lost.
 	go func() {
 		err := cmd.Wait()
-		// Let the output scanners drain before closing the log file, so the
-		// last lines of a crashing server are not lost.
-		logWG.Wait()
+		stdoutSink.Flush()
+		stderrSink.Flush()
 		p.mu.Lock()
 		p.exited = true
 		if err != nil {
@@ -241,6 +216,56 @@ func (m *Manager) logLine(p *managed, line string) {
 	p.logMu.Unlock()
 	if m.events != nil {
 		m.events.Publish("instance.log."+p.spec.InstanceID, line)
+	}
+}
+
+// lineSink turns a byte stream into log lines. os/exec drains it before Wait
+// returns, so unlike a StdoutPipe scanner it cannot lose the tail of the
+// output when the process exits.
+type lineSink struct {
+	m      *Manager
+	p      *managed
+	prefix string
+
+	mu  sync.Mutex
+	buf []byte
+}
+
+// maxLineBytes bounds a line without a newline; it is logged in chunks
+// instead of growing the buffer without limit.
+const maxLineBytes = 1024 * 1024
+
+func (s *lineSink) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buf = append(s.buf, b...)
+	s.flushLocked(false)
+	return len(b), nil
+}
+
+// Flush logs a trailing line that was not terminated by a newline.
+func (s *lineSink) Flush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.flushLocked(true)
+}
+
+func (s *lineSink) flushLocked(final bool) {
+	for {
+		i := bytes.IndexByte(s.buf, '\n')
+		if i < 0 {
+			break
+		}
+		s.m.logLine(s.p, s.prefix+strings.TrimSuffix(string(s.buf[:i]), "\r"))
+		s.buf = s.buf[i+1:]
+	}
+	if len(s.buf) == 0 {
+		s.buf = nil
+		return
+	}
+	if len(s.buf) >= maxLineBytes || final {
+		s.m.logLine(s.p, s.prefix+string(s.buf))
+		s.buf = nil
 	}
 }
 

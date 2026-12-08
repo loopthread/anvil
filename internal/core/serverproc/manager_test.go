@@ -202,6 +202,46 @@ func TestStopExternalProcess(t *testing.T) {
 	}
 }
 
+func TestLineSink(t *testing.T) {
+	m := NewManager(nil, nil, "")
+	p := &managed{logs: newRing(100)}
+	s := &lineSink{m: m, p: p}
+	if _, err := s.Write([]byte("first\r\nsec")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Write([]byte("ond\nthird")); err != nil {
+		t.Fatal(err)
+	}
+	s.Flush()
+	got := p.logs.last(0)
+	want := []string{"first", "second", "third"}
+	if len(got) != len(want) {
+		t.Fatalf("lines = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("line %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestLineSinkPrefixAndLongLine(t *testing.T) {
+	m := NewManager(nil, nil, "")
+	p := &managed{logs: newRing(100)}
+	s := &lineSink{m: m, p: p, prefix: "[ERR] "}
+	big := strings.Repeat("x", maxLineBytes+10)
+	if _, err := s.Write([]byte(big)); err != nil {
+		t.Fatal(err)
+	}
+	got := p.logs.last(0)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "[ERR] ") {
+		t.Fatalf("lines = %d, first = %q", len(got), got)
+	}
+	if len(got[0]) != len("[ERR] ")+len(big) {
+		t.Fatalf("long line length = %d, want %d", len(got[0]), len("[ERR] ")+len(big))
+	}
+}
+
 func TestLogsFromPersistedFile(t *testing.T) {
 	logDir := t.TempDir()
 	m := NewManager(nil, nil, logDir)
