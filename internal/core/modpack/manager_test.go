@@ -280,6 +280,19 @@ func TestUpdateInstallsNewVersion(t *testing.T) {
 	}
 }
 
+func TestUpdateRefusesMinecraftChange(t *testing.T) {
+	f := newPackFixture(t)
+	f.writeServerFile(t, "mods/old.jar", "old")
+	fp := &fakeProvider{versions: []Version{{ID: "v2", Name: "Two", MCVersion: "1.21.1", Loader: instance.LoaderFabric}}}
+	f.useProvider(fp)
+	if _, _, err := f.manager.Update(context.Background(), f.id); err == nil {
+		t.Fatal("expected an error when the modpack targets another Minecraft version")
+	}
+	if _, err := os.Stat(filepath.Join(f.paths.Instances, f.id, "server", "mods", "old.jar")); err != nil {
+		t.Fatalf("mods were touched: %v", err)
+	}
+}
+
 func TestUpdateAlreadyCurrent(t *testing.T) {
 	f := newPackFixture(t)
 	fp := &fakeProvider{versions: []Version{{ID: "v1", Name: "One"}}}

@@ -191,6 +191,14 @@ func (m *Manager) Update(ctx context.Context, instanceID string) (v Version, upd
 	if ver.ID == "" {
 		ver = newV
 	}
+	// Updating across a Minecraft or loader change would leave the installed
+	// server base (and possibly the Java runtime) behind the modpack.
+	if ver.MCVersion != "" && ver.MCVersion != in.MCVersion {
+		return Version{}, false, fmt.Errorf("modpack version targets Minecraft %s, but this instance runs %s; create a new instance instead", ver.MCVersion, in.MCVersion)
+	}
+	if ver.Loader != "" && ver.Loader != in.Loader {
+		return Version{}, false, fmt.Errorf("modpack version targets %s, but this instance runs %s; create a new instance instead", ver.Loader, in.Loader)
+	}
 	serverDir := filepath.Join(m.Paths.Instances, instanceID, "server")
 	// Replace the mods directory as one unit: a failed download must not
 	// leave the instance without its previous mods.
