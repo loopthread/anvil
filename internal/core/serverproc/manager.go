@@ -166,7 +166,10 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 	}
 
 	// stream logs
+	var logWG sync.WaitGroup
+	logWG.Add(2)
 	go func() {
+		defer logWG.Done()
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
 		for sc.Scan() {
@@ -174,6 +177,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 	}()
 	go func() {
+		defer logWG.Done()
 		sc := bufio.NewScanner(stderr)
 		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
 		for sc.Scan() {
@@ -183,6 +187,9 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 
 	go func() {
 		err := cmd.Wait()
+		// Let the output scanners drain before closing the log file, so the
+		// last lines of a crashing server are not lost.
+		logWG.Wait()
 		p.mu.Lock()
 		p.exited = true
 		if err != nil {
@@ -280,32 +287,36 @@ func (m *Manager) Stop(id string) error {
 }
 
 func (m *Manager) stopLocal(p *managed) error {
-	// Ask the server to shut down cleanly.
-	_, _ = p.stdin.Write([]byte("stop\n"))
-	waitExit := func(seconds int) bool {
-		for i := 0; i < seconds; i++ {
-			time.Sleep(time.Second)
-			p.mu.Lock()
-			done := p.exited
-			p.mu.Unlock()
-			if done {
-				return true
-			}
+	// Ask the server to shut down cleanly. When stdin is already gone there
+	// is no point in waiting for a graceful exit.
+	if _, err := p.stdin.Write([]byte("stop\n")); err == nil {
+		if p.waitExit(30) {
+			return nil
 		}
-		return false
-	}
-	if waitExit(30) {
-		return nil
 	}
 	// Graceful shutdown timed out: cancel the process context, then wait a bit.
 	p.cancel()
-	if waitExit(5) {
+	if p.waitExit(5) {
 		return nil
 	}
 	if p.cmd.Process != nil {
 		_ = p.cmd.Process.Kill()
 	}
 	return nil
+}
+
+// waitExit polls until the process has exited or the timeout expires.
+func (p *managed) waitExit(seconds int) bool {
+	for i := 0; i < seconds; i++ {
+		time.Sleep(time.Second)
+		p.mu.Lock()
+		done := p.exited
+		p.mu.Unlock()
+		if done {
+			return true
+		}
+	}
+	return false
 }
 
 // stopExternal terminates a server owned by another Anvil process: polite
@@ -411,9 +422,9 @@ func (m *Manager) Status(id string) ProcessInfo {
 	m.mu.Lock()
 	p, ok := m.processes[id]
 	m.mu.Unlock()
+	var local *ProcessInfo
 	if ok {
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		info := ProcessInfo{
 			InstanceID: id,
 			Running:    !p.exited,
@@ -424,7 +435,11 @@ func (m *Manager) Status(id string) ProcessInfo {
 		if p.cmd.Process != nil {
 			info.PID = p.cmd.Process.Pid
 		}
-		return info
+		p.mu.Unlock()
+		if info.Running {
+			return info
+		}
+		local = &info
 	}
 	info := ProcessInfo{InstanceID: id}
 	if m.registry != nil {
@@ -432,7 +447,11 @@ func (m *Manager) Status(id string) ProcessInfo {
 			info.Running = true
 			info.PID = entry.PID
 			info.StartedAt = entry.StartedAt
+			return info
 		}
+	}
+	if local != nil {
+		return *local
 	}
 	return info
 }
