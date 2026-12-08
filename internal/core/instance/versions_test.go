@@ -10,13 +10,16 @@ import (
 )
 
 // fakeMojang serves a version manifest listing ids and one shared version
-// metadata document, and points versionManifestURL at itself.
-func fakeMojang(t *testing.T, ids []string, versionMeta string) {
+// metadata document, and points versionManifestURL at itself. It returns a
+// counter of manifest requests.
+func fakeMojang(t *testing.T, ids []string, versionMeta string) *int {
 	t.Helper()
+	hits := new(int)
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		*hits++
 		var versions []string
 		for _, id := range ids {
 			versions = append(versions, fmt.Sprintf(`{"id":%q,"type":"release","releaseTime":"2024-08-08T00:00:00+00:00","url":%q}`, id, srv.URL+"/version.json"))
@@ -29,6 +32,19 @@ func fakeMojang(t *testing.T, ids []string, versionMeta string) {
 	old := versionManifestURL
 	versionManifestURL = srv.URL + "/manifest.json"
 	t.Cleanup(func() { versionManifestURL = old })
+	return hits
+}
+
+func TestManifestIsCached(t *testing.T) {
+	hits := fakeMojang(t, []string{"1.20.1"}, `{}`)
+	for i := 0; i < 3; i++ {
+		if _, err := ListMCVersions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if *hits != 1 {
+		t.Fatalf("manifest fetched %d times, want 1", *hits)
+	}
 }
 
 func TestResolveJavaMajor(t *testing.T) {

@@ -124,8 +124,7 @@ func (r *Registry) Register(e Entry) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	// Windows cannot rename over an existing file.
-	_ = os.Remove(path)
+	// os.Rename replaces an existing file on every supported platform.
 	return os.Rename(tmpName, path)
 }
 

@@ -51,6 +51,17 @@ func TestRequireServerFile(t *testing.T) {
 	}
 }
 
+func TestTailText(t *testing.T) {
+	if got := tailText("short\n", 10); got != "short" {
+		t.Fatalf("tailText(short) = %q", got)
+	}
+	long := strings.Repeat("a", 20) + "END"
+	got := tailText(long, 6)
+	if !strings.HasSuffix(got, "aaEND") || !strings.HasPrefix(got, "…") {
+		t.Fatalf("tailText(long) = %q", got)
+	}
+}
+
 func TestRuntimeScript(t *testing.T) {
 	dir := t.TempDir()
 	if got := runtimeScript(dir); got != "" {

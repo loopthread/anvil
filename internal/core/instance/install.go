@@ -109,7 +109,7 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("fabric installer failed: %w\n%s", err, string(out))
+		return fmt.Errorf("fabric installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
 	os.Remove(installerPath)
 	return nil
@@ -128,10 +128,20 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 	cmd.Dir = serverDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("forge installer failed: %w\n%s", err, string(out))
+		return fmt.Errorf("forge installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
 	os.Remove(installerPath)
 	return nil
+}
+
+// tailText keeps the end of a long command output, which is where installer
+// errors usually are, so error messages stay readable.
+func tailText(s string, max int) string {
+	s = strings.TrimRight(s, "\n")
+	if len(s) <= max {
+		return s
+	}
+	return "…" + s[len(s)-max:]
 }
 
 func LatestFabricLoader(mcVersion string) (string, error) {

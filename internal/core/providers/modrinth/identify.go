@@ -20,13 +20,36 @@ type identifiedVersion struct {
 	VersionNumber string `json:"version_number"`
 }
 
-// IdentifyFiles matches local mod jars to Modrinth versions by SHA1.
+// IdentifyFiles matches local mod jars to Modrinth versions by SHA1. Results
+// are cached by hash, so listing an instance twice does not query every file
+// again.
 func (p *Provider) IdentifyFiles(ctx context.Context, sha1s []string) (map[string]modpack.IdentifiedFile, error) {
 	out := map[string]modpack.IdentifiedFile{}
 	if len(sha1s) == 0 {
 		return out, nil
 	}
-	body, err := json.Marshal(map[string]any{"hashes": sha1s, "algorithm": "sha1"})
+	p.idMu.Lock()
+	if p.identified == nil {
+		p.identified = map[string]modpack.IdentifiedFile{}
+	}
+	var missing []string
+	seen := map[string]bool{}
+	for _, h := range sha1s {
+		if id, ok := p.identified[h]; ok {
+			out[h] = id
+			continue
+		}
+		if !seen[h] {
+			seen[h] = true
+			missing = append(missing, h)
+		}
+	}
+	p.idMu.Unlock()
+	if len(missing) == 0 {
+		return out, nil
+	}
+
+	body, err := json.Marshal(map[string]any{"hashes": missing, "algorithm": "sha1"})
 	if err != nil {
 		return out, err
 	}
@@ -55,12 +78,16 @@ func (p *Provider) IdentifyFiles(ctx context.Context, sha1s []string) (map[strin
 
 	titles := p.projectTitles(ctx, versions)
 	for hash, v := range versions {
-		out[hash] = modpack.IdentifiedFile{
+		id := modpack.IdentifiedFile{
 			ProjectID:   v.ProjectID,
 			ProjectName: titles[v.ProjectID],
 			VersionID:   v.ID,
 			VersionName: v.VersionNumber,
 		}
+		out[hash] = id
+		p.idMu.Lock()
+		p.identified[hash] = id
+		p.idMu.Unlock()
 	}
 	return out, nil
 }

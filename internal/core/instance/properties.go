@@ -239,12 +239,14 @@ func validatePropertyKey(key string) error {
 // ManagedServerProperties returns the keys Anvil owns in server.properties,
 // with the values stored in the instance record.
 func ManagedServerProperties(in Instance) [][2]string {
+	// A properties file is line based: a name with a line break would corrupt it.
+	motd := strings.NewReplacer("\r", " ", "\n", " ").Replace(in.Name)
 	return [][2]string{
 		{"server-port", fmt.Sprint(in.Port)},
 		{"rcon.port", fmt.Sprint(in.RCONPort)},
 		{"rcon.password", in.RCONPassword},
 		{"enable-rcon", "true"},
-		{"motd", strings.ReplaceAll(in.Name, "\n", " ")},
+		{"motd", motd},
 	}
 }
 

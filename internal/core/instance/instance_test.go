@@ -111,6 +111,19 @@ func TestCreateRequestValidation(t *testing.T) {
 	}
 }
 
+func TestManagedServerPropertiesSanitizesMOTD(t *testing.T) {
+	props := ManagedServerProperties(Instance{Name: "line one\r\nline two", Port: 25565, RCONPort: 25575, RCONPassword: "x"})
+	motd := ""
+	for _, kv := range props {
+		if kv[0] == "motd" {
+			motd = kv[1]
+		}
+	}
+	if motd != "line one  line two" {
+		t.Fatalf("motd = %q", motd)
+	}
+}
+
 func TestWriteServerPropertiesMerges(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.properties")

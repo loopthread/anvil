@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/loopthread/anvil/internal/core/httpx"
@@ -28,9 +29,20 @@ type manifestVersion struct {
 	ReleaseTime time.Time `json:"releaseTime"`
 }
 
-// fetchVersionManifest returns Mojang's version manifest, newest first.
+// fetchVersionManifest returns Mojang's version manifest, newest first. The
+// result is cached briefly: creating an instance resolves the Java version and
+// the GUI lists versions, and neither should hit Mojang every time.
 func fetchVersionManifest(ctx context.Context) ([]manifestVersion, error) {
-	req, err := httpx.NewRequest(ctx, http.MethodGet, versionManifestURL, nil)
+	url := versionManifestURL
+	manifestMu.Lock()
+	if manifestURL == url && !manifestAt.IsZero() && time.Since(manifestAt) < manifestTTL {
+		cached := manifestCache
+		manifestMu.Unlock()
+		return cached, nil
+	}
+	manifestMu.Unlock()
+
+	req, err := httpx.NewRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +60,21 @@ func fetchVersionManifest(ctx context.Context) ([]manifestVersion, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
 		return nil, err
 	}
+	manifestMu.Lock()
+	manifestURL, manifestAt, manifestCache = url, time.Now(), manifest.Versions
+	manifestMu.Unlock()
 	return manifest.Versions, nil
 }
+
+// manifestTTL bounds how long the Mojang manifest is reused.
+const manifestTTL = 10 * time.Minute
+
+var (
+	manifestMu    sync.Mutex
+	manifestURL   string
+	manifestAt    time.Time
+	manifestCache []manifestVersion
+)
 
 // ListMCVersions returns the Minecraft versions published by Mojang, newest first.
 func ListMCVersions(ctx context.Context) ([]MCVersion, error) {

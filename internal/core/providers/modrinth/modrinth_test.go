@@ -146,6 +146,33 @@ func TestIdentifyFilesEmpty(t *testing.T) {
 	}
 }
 
+func TestIdentifyFilesCachesResults(t *testing.T) {
+	calls := 0
+	p, _ := testProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		switch r.URL.Path {
+		case "/version_files":
+			_, _ = io.WriteString(w, `{"h1":{"id":"ver1","project_id":"proj1","name":"v","version_number":"1"}}`)
+		case "/projects":
+			_, _ = io.WriteString(w, `[{"id":"proj1","title":"Cool Mod"}]`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	for i := 0; i < 3; i++ {
+		got, err := p.IdentifyFiles(context.Background(), []string{"h1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got["h1"].ProjectName != "Cool Mod" {
+			t.Fatalf("lookup %d = %+v", i, got)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("server received %d requests, want 2 (the lookup and the title, once)", calls)
+	}
+}
+
 func TestProjectName(t *testing.T) {
 	p, _ := testProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/project/my project" {

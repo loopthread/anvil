@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/loopthread/anvil/internal/core/download"
 	"github.com/loopthread/anvil/internal/core/httpx"
@@ -29,6 +30,9 @@ const DefaultBaseURL = "https://api.modrinth.com/v2"
 type Provider struct {
 	baseURL string
 	client  *http.Client
+
+	idMu       sync.Mutex
+	identified map[string]modpack.IdentifiedFile
 }
 
 func New() *Provider { return &Provider{} }
