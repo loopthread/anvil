@@ -44,6 +44,8 @@ const indeterminate = computed(() => pct.value == null && props.status === "runn
 const fillStyle = computed(() => {
   if (pct.value != null) return { width: pct.value + "%" };
   if (indeterminate.value) return undefined; // the sliding animation owns the width
+  // A failed or cancelled task with no totals still deserves a visible bar.
+  if (props.status === "error" || props.status === "canceled") return { width: "100%" };
   return { width: "0%" };
 });
 const stepPct = computed(() =>
@@ -78,7 +80,14 @@ const remaining = computed(() => (props.eta > 0 ? formatEta(props.eta) : ""));
       <span v-else-if="status === 'done'" class="pg-pct done">Done</span>
     </div>
 
-    <div class="pg-track" role="progressbar" :aria-valuenow="rounded ?? undefined">
+    <div
+      class="pg-track"
+      role="progressbar"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-valuenow="rounded ?? undefined"
+      :aria-label="label ?? 'Progress'"
+    >
       <div
         class="pg-fill"
         :class="{ moving: indeterminate }"
@@ -103,7 +112,16 @@ const remaining = computed(() => (props.eta > 0 ? formatEta(props.eta) : ""));
       <span v-else-if="canceling && status === 'running'" class="pg-canceling">Cancelling…</span>
     </div>
 
-    <div v-if="stepPct != null" class="pg-steps" :title="`${step} of ${steps}`">
+    <div
+      v-if="stepPct != null"
+      class="pg-steps"
+      role="progressbar"
+      aria-label="Overall steps"
+      :aria-valuenow="step"
+      aria-valuemin="0"
+      :aria-valuemax="steps"
+      :title="`${step} of ${steps}`"
+    >
       <div class="pg-steps-fill" :style="{ width: stepPct + '%' }" />
     </div>
   </div>
