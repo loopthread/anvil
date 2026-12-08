@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { ConfigService, errorMessage } from "../lib/api";
 import type { PropertiesDoc, PropertyLine, PropertySpec } from "../lib/api";
+import { confirmAction } from "../lib/confirm";
+import { registerGuard } from "../lib/guards";
 import { isRunning } from "../lib/store";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
@@ -132,10 +134,28 @@ function addProperty() {
   doc.value.lines.push({ kind: "entry", key, value: newValue.value, raw: "" });
   newKey.value = "";
   newValue.value = "";
+  search.value = "";
 }
 
+async function confirmDiscard(): Promise<boolean> {
+  if (!dirty.value) return true;
+  const result = await confirmAction({
+    title: "Discard unsaved changes?",
+    message: "server.properties has changes that have not been saved.",
+    confirmLabel: "Discard",
+    danger: true,
+  });
+  return result.ok;
+}
+
+let unregisterGuard: (() => void) | null = null;
+
 watch(() => props.instanceId, load);
-onMounted(load);
+onMounted(() => {
+  load();
+  unregisterGuard = registerGuard(confirmDiscard);
+});
+onUnmounted(() => unregisterGuard?.());
 </script>
 
 <template>

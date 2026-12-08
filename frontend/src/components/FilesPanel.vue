@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { ConfigService, errorMessage } from "../lib/api";
 import type { ServerFileContent, ServerFileEntry } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
 import { confirmAction } from "../lib/confirm";
+import { registerGuard } from "../lib/guards";
 import { isRunning } from "../lib/store";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
@@ -21,6 +22,7 @@ const error = ref("");
 const running = computed(() => isRunning(props.instanceId));
 const dirty = computed(() => !!file.value && draft.value !== file.value.text);
 const editable = computed(() => !!file.value && !file.value.binary && !file.value.truncated);
+let unregisterGuard: (() => void) | null = null;
 
 const crumbs = computed(() => {
   const out = [{ label: "server", path: "" }];
@@ -119,7 +121,11 @@ watch(
     list("");
   },
 );
-onMounted(() => list(""));
+onMounted(() => {
+  list("");
+  unregisterGuard = registerGuard(confirmDiscard);
+});
+onUnmounted(() => unregisterGuard?.());
 </script>
 
 <template>

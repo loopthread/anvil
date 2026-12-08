@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
 import { formatDuration } from "../lib/format";
@@ -12,6 +12,7 @@ import {
   useInstanceStore,
 } from "../lib/store";
 import { confirmAction } from "../lib/confirm";
+import { canNavigate } from "../lib/guards";
 import { toast } from "../lib/toast";
 import StatusBadge from "./StatusBadge.vue";
 import Icon from "./Icon.vue";
@@ -94,12 +95,11 @@ async function remove() {
   }
 }
 
-watch(
-  () => props.instance.ID,
-  () => {
-    tab.value = "console";
-  },
-);
+async function setTab(id: Tab) {
+  if (id === tab.value) return;
+  if (!(await canNavigate())) return;
+  tab.value = id;
+}
 </script>
 
 <template>
@@ -174,7 +174,7 @@ watch(
         v-for="t in tabs"
         :key="t.id"
         :class="{ active: tab === t.id }"
-        @click="tab = t.id"
+        @click="setTab(t.id)"
       >
         <Icon :name="t.icon" :size="13" />
         {{ t.label }}

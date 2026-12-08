@@ -17,6 +17,7 @@ import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
 import ActivityDock from "./components/ActivityDock.vue";
 import { initProgressEvents } from "./lib/progress";
+import { canNavigate } from "./lib/guards";
 import {
   availableJavaUpdates,
   checkJavaUpdates,
@@ -50,7 +51,14 @@ const titles: Record<Tab, { title: string; sub: string }> = {
 const current = computed(() => titles[tab.value]);
 const javaUpdateCount = computed(() => availableJavaUpdates().length);
 
-function openInstance(id: string) {
+async function goTab(id: Tab) {
+  if (id === tab.value) return;
+  if (!(await canNavigate())) return;
+  tab.value = id;
+}
+
+async function openInstance(id: string) {
+  if (!(await canNavigate())) return;
   store.selectedId = id;
   tab.value = "instances";
 }
@@ -109,7 +117,7 @@ onUnmounted(() => {
           :key="t.id"
           :class="{ active: tab === t.id }"
           :aria-current="tab === t.id ? 'page' : undefined"
-          @click="tab = t.id"
+          @click="goTab(t.id)"
         >
           <Icon :name="t.icon" :size="16" />
           <span>{{ t.label }}</span>
@@ -158,7 +166,7 @@ onUnmounted(() => {
         <DashboardView
           v-if="tab === 'dashboard'"
           @open-instance="openInstance"
-          @goto-instances="tab = 'instances'"
+          @goto-instances="goTab('instances')"
         />
         <InstancesView v-else-if="tab === 'instances'" />
         <ModpacksView v-else-if="tab === 'modpacks'" />

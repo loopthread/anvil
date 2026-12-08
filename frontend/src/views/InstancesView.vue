@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { isRunning, refreshInstances, useInstanceStore } from "../lib/store";
+import { canNavigate } from "../lib/guards";
 import type { Instance } from "../lib/api";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
@@ -32,6 +33,12 @@ function created(instance: Instance) {
   showCreate.value = false;
   store.selectedId = instance.ID;
   refreshInstances(false);
+}
+
+async function select(id: string) {
+  if (id === store.selectedId) return;
+  if (!(await canNavigate())) return;
+  store.selectedId = id;
 }
 
 watch(
@@ -68,7 +75,7 @@ watch(
             v-for="i in filtered"
             :key="i.ID"
             :class="{ sel: i.ID === store.selectedId }"
-            @click="store.selectedId = i.ID"
+            @click="select(i.ID)"
           >
             <div class="inst-row">
               <strong class="truncate">{{ i.Name }}</strong>
