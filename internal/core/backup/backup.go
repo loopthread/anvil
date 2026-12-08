@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/zip"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,6 +44,28 @@ func (m *Manager) Dir(instID string) string {
 	return filepath.Join(m.Paths.Backups, instID)
 }
 
+// createBackupFile creates a new uniquely named backup archive. The timestamp
+// only has second resolution, so a suffix is added when two backups start in
+// the same second (a manual backup during a scheduled one, for example).
+func (m *Manager) createBackupFile(instID string) (*os.File, string, error) {
+	dir := m.Dir(instID)
+	ts := time.Now().UTC().Format("20060102-150405")
+	for i := 1; ; i++ {
+		name := ts + ".zip"
+		if i > 1 {
+			name = fmt.Sprintf("%s-%d.zip", ts, i)
+		}
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			return f, path, nil
+		}
+		if !os.IsExist(err) {
+			return nil, "", err
+		}
+	}
+}
+
 func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err error) {
 	in, err := m.Inst.Get(instID)
 	if err != nil {
@@ -65,10 +88,7 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 	if err := os.MkdirAll(m.Dir(instID), 0o755); err != nil {
 		return Backup{}, err
 	}
-	ts := time.Now().UTC().Format("20060102-150405")
-	name := ts + ".zip"
-	path := filepath.Join(m.Dir(instID), name)
-	f, err := os.Create(path)
+	f, path, err := m.createBackupFile(instID)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -91,7 +111,9 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 	task.Stage("Scanning server files")
 	err = filepath.Walk(serverDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
-			return nil
+			// A world file that cannot be read would silently produce an
+			// incomplete backup, so fail instead.
+			return err
 		}
 		if info.IsDir() {
 			return nil
@@ -141,7 +163,10 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 		}
 		src, err := os.Open(e.path)
 		if err != nil {
-			continue
+			if os.IsNotExist(err) {
+				continue // removed while the backup was running
+			}
+			return fail(err)
 		}
 		_, err = io.Copy(task.Writer(w), src)
 		src.Close()
@@ -163,7 +188,7 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 		return Backup{}, err
 	}
 	bk = Backup{
-		ID:         name,
+		ID:         filepath.Base(path),
 		InstanceID: instID,
 		Path:       path,
 		Size:       fi.Size(),
@@ -233,8 +258,16 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err e
 				return ctx.Err()
 			}
 		}
+		if m.Proc.IsRunning(instID) {
+			return fmt.Errorf("the server is still running; stop it before restoring a backup")
+		}
 	}
-	return archive.ExtractZip(ctx, backupPath, serverDir, "Restoring backup files", task)
+	if err := archive.ExtractZip(ctx, backupPath, serverDir, "Restoring backup files", task); err != nil {
+		return err
+	}
+	// The backup may predate a port or RCON change: re-apply the instance's
+	// managed keys so server.properties matches its record again.
+	return instance.WriteServerProperties(serverDir, in)
 }
 
 func (m *Manager) Delete(path string) error {
