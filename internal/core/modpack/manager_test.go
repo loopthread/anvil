@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -175,3 +176,123 @@ func TestModStoreRoundTrip(t *testing.T) {
 		t.Fatalf("listed after replace = %+v", got)
 	}
 }
+
+type fakeProvider struct {
+	versions   []Version
+	installErr error
+	installed  []string
+}
+
+func (p *fakeProvider) ID() ProviderKind { return ProviderModrinth }
+
+func (p *fakeProvider) Search(context.Context, SearchFilters) ([]Project, error) { return nil, nil }
+
+func (p *fakeProvider) GetVersions(context.Context, string, string, instance.LoaderKind) ([]Version, error) {
+	return p.versions, nil
+}
+
+func (p *fakeProvider) Install(_ context.Context, serverDir string, v Version, _ *progress.Task) error {
+	p.installed = append(p.installed, v.ID)
+	if p.installErr != nil {
+		return p.installErr
+	}
+	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(serverDir, "mods", v.ID+".jar"), []byte(v.ID), 0o644)
+}
+
+func (p *fakeProvider) CheckUpdate(_ context.Context, in instance.Instance) (Version, bool, error) {
+	if len(p.versions) == 0 {
+		return Version{}, false, nil
+	}
+	return p.versions[0], p.versions[0].ID != in.ModpackVersion, nil
+}
+
+func (f *packFixture) useProvider(p Provider) {
+	f.manager.Providers = map[ProviderKind]Provider{ProviderModrinth: p}
+}
+
+func (f *packFixture) getInstance(t *testing.T) instance.Instance {
+	t.Helper()
+	in, err := f.instances.Get(f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+func TestSyncReplacesMods(t *testing.T) {
+	f := newPackFixture(t)
+	f.writeServerFile(t, "mods/old.jar", "old")
+	fp := &fakeProvider{versions: []Version{{ID: "v2", Name: "Two", MCVersion: "1.20.1", Loader: instance.LoaderFabric}}}
+	f.useProvider(fp)
+	if err := f.manager.Sync(context.Background(), f.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.paths.Instances, f.id, "server", "mods", "old.jar")); !os.IsNotExist(err) {
+		t.Error("old mod still present after sync")
+	}
+	if _, err := os.Stat(filepath.Join(f.paths.Instances, f.id, "server", "mods", "v2.jar")); err != nil {
+		t.Errorf("new mod missing: %v", err)
+	}
+	if got := f.getInstance(t).ModpackVersion; got != "v2" {
+		t.Fatalf("ModpackVersion = %q, want v2", got)
+	}
+}
+
+func TestSyncKeepsModsWhenInstallFails(t *testing.T) {
+	f := newPackFixture(t)
+	f.writeServerFile(t, "mods/old.jar", "old")
+	fp := &fakeProvider{
+		versions:   []Version{{ID: "v2", Name: "Two", MCVersion: "1.20.1", Loader: instance.LoaderFabric}},
+		installErr: errors.New("download failed"),
+	}
+	f.useProvider(fp)
+	if err := f.manager.Sync(context.Background(), f.id); err == nil {
+		t.Fatal("expected the install error")
+	}
+	if _, err := os.Stat(filepath.Join(f.paths.Instances, f.id, "server", "mods", "old.jar")); err != nil {
+		t.Fatalf("previous mods were lost: %v", err)
+	}
+	if got := f.getInstance(t).ModpackVersion; got != "v1" {
+		t.Fatalf("ModpackVersion = %q, want the unchanged v1", got)
+	}
+}
+
+func TestUpdateInstallsNewVersion(t *testing.T) {
+	f := newPackFixture(t)
+	f.writeServerFile(t, "mods/old.jar", "old")
+	fp := &fakeProvider{versions: []Version{{ID: "v2", Name: "Two", MCVersion: "1.20.1", Loader: instance.LoaderFabric}}}
+	f.useProvider(fp)
+	v, updated, err := f.manager.Update(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated || v.ID != "v2" {
+		t.Fatalf("update = %+v, %v", v, updated)
+	}
+	if _, err := os.Stat(filepath.Join(f.paths.Instances, f.id, "server", "mods", "v2.jar")); err != nil {
+		t.Errorf("new mod missing: %v", err)
+	}
+	if got := f.getInstance(t).ModpackVersion; got != "v2" {
+		t.Fatalf("ModpackVersion = %q, want v2", got)
+	}
+}
+
+func TestUpdateAlreadyCurrent(t *testing.T) {
+	f := newPackFixture(t)
+	fp := &fakeProvider{versions: []Version{{ID: "v1", Name: "One"}}}
+	f.useProvider(fp)
+	v, updated, err := f.manager.Update(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated || v.ID != "v1" {
+		t.Fatalf("update = %+v, %v", v, updated)
+	}
+	if len(fp.installed) != 0 {
+		t.Fatalf("installed %v although already current", fp.installed)
+	}
+}
+
