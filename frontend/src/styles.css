@@ -383,9 +383,6 @@ input[type="number"] {
 .muted {
   color: var(--muted);
 }
-.dim {
-  color: var(--text-dim);
-}
 .mono {
   font-family: var(--mono);
 }
@@ -420,9 +417,6 @@ input[type="number"] {
 }
 .danger-text {
   color: var(--danger);
-}
-.success-text {
-  color: var(--success);
 }
 .error-box {
   padding: 0.55rem 0.7rem;

@@ -77,7 +77,12 @@ async function applyDataDir() {
     const target = dirDraft.value.trim();
     await setDataDir(target === settings.defaultDataDir ? "" : target);
     dirDraft.value = settings.savedDataDir || settings.defaultDataDir;
-    toast("Data directory saved. Restart Anvil to use it.", "success");
+    toast(
+      settings.restartRequired
+        ? "Data directory saved. Restart Anvil to use it."
+        : "Data directory saved.",
+      "success",
+    );
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
