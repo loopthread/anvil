@@ -162,7 +162,12 @@ onUnmounted(() => {
         </div>
         <div class="top-actions">
           <span v-if="store.error" class="top-error" :title="store.error">{{ store.error }}</span>
-          <button class="btn ghost sm" :disabled="store.loading" @click="refreshInstances()">
+          <button
+            v-if="tab !== 'settings'"
+            class="btn ghost sm"
+            :disabled="store.loading"
+            @click="refreshInstances()"
+          >
             <span v-if="store.loading" class="spinner" />
             <Icon v-else name="refresh" :size="13" />
             Refresh
@@ -181,7 +186,7 @@ onUnmounted(() => {
           :create-requested="createRequested"
           @create-consumed="createRequested = false"
         />
-        <ModpacksView v-else-if="tab === 'modpacks'" />
+        <ModpacksView v-else-if="tab === 'modpacks'" @open-instance="openInstance" />
         <JavaView v-else-if="tab === 'java'" />
         <SettingsView v-else />
       </div>

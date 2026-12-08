@@ -19,6 +19,7 @@ import TaskProgress from "../components/TaskProgress.vue";
 import ImportModpackModal from "../components/ImportModpackModal.vue";
 
 const store = useInstanceStore();
+const emit = defineEmits<{ "open-instance": [id: string] }>();
 
 const provider = "modrinth";
 const query = ref("");
@@ -334,6 +335,9 @@ async function doExport() {
             </span>
           </div>
           <div class="row wrap">
+            <button class="btn xs" @click="emit('open-instance', i.ID)">
+              <Icon name="chevron" :size="11" /> Open
+            </button>
             <button
               class="btn xs"
               :disabled="!!busy[i.ID] || !i.ModpackID"

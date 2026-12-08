@@ -171,6 +171,11 @@ async function submit() {
   grid-template-columns: 1fr 1fr;
   gap: 0.8rem;
 }
+@media (max-width: 480px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
 .note {
   margin: 0;
   line-height: 1.4;

@@ -43,7 +43,7 @@ const state = useToasts();
   align-items: flex-start;
   gap: 0.5rem;
   min-width: 220px;
-  max-width: 380px;
+  max-width: min(380px, calc(100vw - 2rem));
   padding: 0.6rem 0.8rem;
   background: var(--panel-2);
   border: 1px solid var(--border-strong);
