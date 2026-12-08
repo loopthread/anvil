@@ -205,8 +205,12 @@ func (m *Manager) ImportPrism(ctx context.Context, dir, name string, port, memor
 			return instance.Instance{}, ImportSummary{}, err
 		}
 	}
-	_ = instance.WriteServerProperties(serverDir, in)
-	_ = instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in)
+	if err := instance.WriteServerProperties(serverDir, in); err != nil {
+		return instance.Instance{}, ImportSummary{}, err
+	}
+	if err := instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in); err != nil {
+		return instance.Instance{}, ImportSummary{}, err
+	}
 	ok = true
 	return in, ImportSummary{
 		Name:          name,
@@ -583,8 +587,12 @@ func (m *Manager) ImportServerPack(ctx context.Context, zipPath, name string, po
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, err
 	}
-	_ = instance.WriteServerProperties(serverDir, in)
-	_ = instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in)
+	if err := instance.WriteServerProperties(serverDir, in); err != nil {
+		return instance.Instance{}, ImportSummary{}, err
+	}
+	if err := instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in); err != nil {
+		return instance.Instance{}, ImportSummary{}, err
+	}
 	ok = true
 	return in, ImportSummary{
 		Name:          name,

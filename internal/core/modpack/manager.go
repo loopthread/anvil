@@ -131,17 +131,18 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 		return instance.Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
 	lv := v.LoaderVer
-	if lv == "" && loader == instance.LoaderFabric {
-		lv, _ = instance.LatestFabricLoader(v.MCVersion)
-	}
 	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, lv, rt, task); err != nil {
 		return instance.Instance{}, fmt.Errorf("install server: %w", err)
 	}
 	if err := p.Install(ctx, serverDir, v, task); err != nil {
 		return instance.Instance{}, err
 	}
-	_ = instance.WriteServerProperties(serverDir, in)
-	_ = instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in)
+	if err := instance.WriteServerProperties(serverDir, in); err != nil {
+		return instance.Instance{}, err
+	}
+	if err := instance.WriteInstanceToml(filepath.Join(m.Paths.Instances, in.ID, "instance.toml"), in); err != nil {
+		return instance.Instance{}, err
+	}
 	installed = true
 	return in, nil
 }
