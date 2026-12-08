@@ -223,11 +223,25 @@ func Terminate(pid int) error {
 	return pr.Terminate()
 }
 
-// Kill forcibly ends a process.
+// Kill forcibly ends a process and its descendants. Servers started through a
+// wrapper (Forge's run script under cmd.exe or sh) have the JVM as a child, so
+// killing only the recorded PID would leave the server running.
 func Kill(pid int) error {
 	pr, err := process.NewProcess(int32(pid))
 	if err != nil {
 		return err
 	}
+	killDescendants(pr)
 	return pr.Kill()
+}
+
+func killDescendants(pr *process.Process) {
+	children, err := pr.Children()
+	if err != nil {
+		return
+	}
+	for _, child := range children {
+		killDescendants(child)
+		_ = child.Kill()
+	}
 }

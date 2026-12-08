@@ -3,18 +3,103 @@ package procreg
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 // TestHelperProcess is not a real test: it is re-executed as a child process
-// by the tests below when ANVIL_PROCREG_HELPER is set.
+// by the tests below when ANVIL_PROCREG_HELPER is set. When
+// ANVIL_PROCREG_GRANDCHILD_PID is set it first spawns a grandchild and writes
+// its pid there, so Kill's tree handling can be tested.
 func TestHelperProcess(t *testing.T) {
 	if os.Getenv("ANVIL_PROCREG_HELPER") != "1" {
 		return
 	}
+	if pidFile := os.Getenv("ANVIL_PROCREG_GRANDCHILD_PID"); pidFile != "" {
+		child := exec.Command(os.Args[0], "-test.run=TestHelperProcess")
+		child.Env = envWithout(os.Environ(), "ANVIL_PROCREG_GRANDCHILD_PID")
+		if err := child.Start(); err != nil {
+			os.Exit(2)
+		}
+		_ = os.WriteFile(pidFile, []byte(strconv.Itoa(child.Process.Pid)), 0o644)
+	}
 	time.Sleep(60 * time.Second)
 	os.Exit(0)
+}
+
+// envWithout returns env with the given keys removed (case-insensitive, since
+// Windows environment variables are).
+func envWithout(env []string, keys ...string) []string {
+	var out []string
+	for _, kv := range env {
+		keep := true
+		for _, key := range keys {
+			if len(kv) > len(key) && kv[len(key)] == '=' && strings.EqualFold(kv[:len(key)], key) {
+				keep = false
+				break
+			}
+		}
+		if keep {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+func processAlive(pid int) bool {
+	pr, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return false
+	}
+	running, err := pr.IsRunning()
+	return err == nil && running
+}
+
+func TestKillEndsDescendants(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
+	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess")
+	cmd.Env = append(os.Environ(), "ANVIL_PROCREG_HELPER=1", "ANVIL_PROCREG_GRANDCHILD_PID="+pidFile)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	var grandchild int
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if b, err := os.ReadFile(pidFile); err == nil {
+			grandchild, _ = strconv.Atoi(string(b))
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if grandchild <= 0 {
+		t.Fatal("helper did not report a grandchild pid")
+	}
+	t.Cleanup(func() {
+		if pr, err := process.NewProcess(int32(grandchild)); err == nil {
+			_ = pr.Kill()
+		}
+	})
+
+	if err := Kill(cmd.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if !processAlive(grandchild) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("grandchild survived Kill")
 }
 
 func startHelper(t *testing.T) *exec.Cmd {

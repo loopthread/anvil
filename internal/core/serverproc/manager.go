@@ -300,7 +300,7 @@ func (m *Manager) stopLocal(p *managed) error {
 		return nil
 	}
 	if p.cmd.Process != nil {
-		_ = p.cmd.Process.Kill()
+		_ = procreg.Kill(p.cmd.Process.Pid)
 	}
 	return nil
 }
