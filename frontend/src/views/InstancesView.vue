@@ -12,6 +12,19 @@ const store = useInstanceStore();
 const search = ref("");
 const showCreate = ref(false);
 
+const props = defineProps<{ createRequested?: boolean }>();
+const emit = defineEmits<{ "create-consumed": [] }>();
+
+watch(
+  () => props.createRequested,
+  (requested) => {
+    if (!requested) return;
+    showCreate.value = true;
+    emit("create-consumed");
+  },
+  { immediate: true },
+);
+
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   if (!q) return store.instances;

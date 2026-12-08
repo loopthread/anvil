@@ -31,6 +31,7 @@ type Tab = "dashboard" | "instances" | "modpacks" | "java" | "settings";
 const store = useInstanceStore();
 const settings = useSettings();
 const tab = ref<Tab>("dashboard");
+const createRequested = ref(false);
 
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
@@ -55,6 +56,13 @@ async function goTab(id: Tab) {
   if (id === tab.value) return;
   if (!(await canNavigate())) return;
   tab.value = id;
+}
+
+/** Switch to Instances and optionally open the create dialog there. */
+async function gotoInstances(create = false) {
+  if (tab.value !== "instances" && !(await canNavigate())) return;
+  createRequested.value = create;
+  tab.value = "instances";
 }
 
 async function openInstance(id: string) {
@@ -166,9 +174,13 @@ onUnmounted(() => {
         <DashboardView
           v-if="tab === 'dashboard'"
           @open-instance="openInstance"
-          @goto-instances="goTab('instances')"
+          @goto-instances="gotoInstances(true)"
         />
-        <InstancesView v-else-if="tab === 'instances'" />
+        <InstancesView
+          v-else-if="tab === 'instances'"
+          :create-requested="createRequested"
+          @create-consumed="createRequested = false"
+        />
         <ModpacksView v-else-if="tab === 'modpacks'" />
         <JavaView v-else-if="tab === 'java'" />
         <SettingsView v-else />
