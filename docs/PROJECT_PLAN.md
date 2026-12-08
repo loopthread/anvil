@@ -14,7 +14,7 @@
 | Module | `github.com/loopthread/anvil` |
 | GUI | Vue 3 + TypeScript + Vite on Wails v3 |
 | CLI | One binary: `anvil`, `anvil gui`, `anvil instance\|java\|modpack …` |
-| Loaders | Vanilla, Fabric, Forge via their official installers |
+| Loaders | Vanilla, Fabric, Quilt, Forge, NeoForge via their official installers |
 | Persistence | SQLite index + TOML per instance; instance files stay authoritative |
 | Java | Eclipse Temurin JREs, one stable runtime slot per major version |
 | Server control | stdin/stdout pipes + RCON + on-disk process registry |

@@ -39,8 +39,12 @@ func TestRoundTrip(t *testing.T) {
 
 func TestNormalize(t *testing.T) {
 	s := Settings{DefaultPort: 0, DefaultMemoryMB: 1, DefaultLoader: "quilt"}.Normalize()
-	if s.DefaultPort != 25565 || s.DefaultMemoryMB != 2048 || s.DefaultLoader != "vanilla" {
+	if s.DefaultPort != 25565 || s.DefaultMemoryMB != 2048 || s.DefaultLoader != "quilt" {
 		t.Fatalf("unexpected normalized settings: %+v", s)
+	}
+	s = Settings{DefaultLoader: "bedrock"}.Normalize()
+	if s.DefaultLoader != "vanilla" {
+		t.Fatalf("invalid loader should fall back to vanilla: %+v", s)
 	}
 }
 

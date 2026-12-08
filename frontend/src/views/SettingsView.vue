@@ -20,7 +20,9 @@ const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(settings.va
 const loaders = [
   { value: "vanilla", label: "Vanilla" },
   { value: "fabric", label: "Fabric" },
+  { value: "quilt", label: "Quilt" },
   { value: "forge", label: "Forge" },
+  { value: "neoforge", label: "NeoForge" },
 ];
 
 async function load() {

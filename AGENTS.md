@@ -46,7 +46,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - Minecraft versions come from Mojang's version manifest (`internal/core/instance/versions.go`). The GUI lists releases through `InstanceService.MCVersions`.
 - Since 2026 Minecraft uses year-based versions (`26.1`, `26.3`, …); `26.x` requires Java 25.
 - Prefer `instance.ResolveRequiredJava(ctx, mc)` (Mojang metadata) over the `RequiredJava(mc)` heuristic, which is only a fallback when the network is unavailable.
-- Do not add loaders without a real installer in `instance.InstallServer`; only vanilla, Fabric and Forge are supported.
+- Do not add loaders without a real installer in `instance.InstallServer`; only vanilla, Fabric, Quilt, Forge and NeoForge are supported.
 
 ## Modpacks
 

@@ -34,7 +34,9 @@ const form = reactive({
 const loaders = [
   { value: LoaderKind.LoaderVanilla, label: "Vanilla" },
   { value: LoaderKind.LoaderFabric, label: "Fabric" },
+  { value: LoaderKind.LoaderQuilt, label: "Quilt" },
   { value: LoaderKind.LoaderForge, label: "Forge" },
+  { value: LoaderKind.LoaderNeoForge, label: "NeoForge" },
 ];
 
 const title = computed(() => (props.source === "prism" ? "Import Prism instance" : "Import server pack"));

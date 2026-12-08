@@ -193,7 +193,7 @@ func TestInspectServerPackNotAZip(t *testing.T) {
 	}
 }
 
-func TestInspectServerPackUnsupportedLoader(t *testing.T) {
+func TestInspectServerPackNeoForgeManifest(t *testing.T) {
 	manifest := `{"minecraft":{"version":"1.21.1","modLoaders":[{"id":"neoforge-21.1.0","primary":true}]},"name":"Pack"}`
 	zipPath := makeZip(t, map[string]string{"manifest.json": manifest})
 	m := &Manager{}
@@ -201,7 +201,7 @@ func TestInspectServerPackUnsupportedLoader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.UnsupportedLoader != "NeoForge" || info.MCVersion != "1.21.1" {
+	if info.Loader != instance.LoaderNeoForge || info.LoaderVersion != "21.1.0" || info.MCVersion != "1.21.1" {
 		t.Fatalf("unexpected info: %+v", info)
 	}
 }
@@ -226,6 +226,24 @@ func TestInspectServerPackLoaderFromLibraries(t *testing.T) {
 			entry:       "libraries/net/fabricmc/fabric-loader/0.15.0/fabric-loader-0.15.0.jar",
 			wantLoader:  instance.LoaderFabric,
 			wantVersion: "0.15.0",
+		},
+		{
+			name:        "quilt",
+			entry:       "libraries/org/quiltmc/quilt-loader/0.24.0/quilt-loader-0.24.0.jar",
+			wantLoader:  instance.LoaderQuilt,
+			wantVersion: "0.24.0",
+		},
+		{
+			name:        "neoforge",
+			entry:       "libraries/net/neoforged/neoforge/21.1.80/neoforge-21.1.80-universal.jar",
+			wantLoader:  instance.LoaderNeoForge,
+			wantVersion: "21.1.80",
+		},
+		{
+			name:        "neoforge legacy",
+			entry:       "libraries/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar",
+			wantLoader:  instance.LoaderNeoForge,
+			wantVersion: "1.20.1-47.1.106",
 		},
 	}
 	for _, c := range cases {
@@ -323,7 +341,7 @@ func TestInspectPrism(t *testing.T) {
 	}
 }
 
-func TestInspectPrismUnsupported(t *testing.T) {
+func TestInspectPrismQuilt(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "mmc-pack.json"), []byte(`{"components":[{"uid":"org.quiltmc.quilt-loader","version":"0.20.0"}]}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -333,8 +351,8 @@ func TestInspectPrismUnsupported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.UnsupportedLoader != "Quilt" {
-		t.Fatalf("unsupported = %q", info.UnsupportedLoader)
+	if info.Loader != instance.LoaderQuilt || info.LoaderVersion != "0.20.0" || info.UnsupportedLoader != "" {
+		t.Fatalf("unexpected info: %+v", info)
 	}
 }
 

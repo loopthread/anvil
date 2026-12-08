@@ -99,7 +99,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		cmd = exec.CommandContext(runCtx, spec.JavaPath, args...)
 	}
 	cmd.Dir = spec.WorkDir
-	setProcessGroup(cmd)
+	setProcAttrs(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

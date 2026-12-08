@@ -99,7 +99,7 @@ func TestCreateRequestValidation(t *testing.T) {
 	}{
 		{"missing name", CreateRequest{MCVersion: "1.20.1"}},
 		{"missing mc version", CreateRequest{Name: "x"}},
-		{"unsupported loader", CreateRequest{Name: "x", MCVersion: "1.20.1", Loader: LoaderNeoForge}},
+		{"unsupported loader", CreateRequest{Name: "x", MCVersion: "1.20.1", Loader: LoaderKind("bedrock")}},
 		{"negative port", CreateRequest{Name: "x", MCVersion: "1.20.1", Port: -1}},
 		{"port too high for rcon", CreateRequest{Name: "x", MCVersion: "1.20.1", Port: 65526}},
 		{"negative memory", CreateRequest{Name: "x", MCVersion: "1.20.1", MemoryMB: -1}},
@@ -108,6 +108,67 @@ func TestCreateRequestValidation(t *testing.T) {
 		if _, err := m.CreateWith(context.Background(), c.req, nil); err == nil {
 			t.Errorf("%s: expected an error", c.name)
 		}
+	}
+}
+
+func TestNeoForgeVersionPrefix(t *testing.T) {
+	cases := map[string]string{
+		"1.21":   "21.0",
+		"1.21.1": "21.1",
+		"1.20.2": "20.2",
+		"1.20.6": "20.6",
+		"26.1":   "26.1.0",
+		"26.1.2": "26.1.2",
+	}
+	for mc, want := range cases {
+		if got := neoforgeVersionPrefix(mc); got != want {
+			t.Errorf("neoforgeVersionPrefix(%q) = %q, want %q", mc, got, want)
+		}
+	}
+}
+
+func TestLoaderArgsFile(t *testing.T) {
+	dir := t.TempDir()
+	lib := filepath.Join(dir, "libraries", "net", "neoforged", "neoforge", "21.1.80")
+	if err := os.MkdirAll(lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "unix_args.txt"
+	if os.PathSeparator == '\\' {
+		name = "win_args.txt"
+	}
+	argsPath := filepath.Join(lib, name)
+	content := "--add-opens java.base/java.lang.invoke=ALL-UNNAMED\n-classpath\nlibraries/a.jar;libraries/b.jar\nnet.neoforged.fml.startup.Server\n"
+	if err := os.WriteFile(argsPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loaderArgsFile(dir); got != argsPath {
+		t.Fatalf("loaderArgsFile = %q, want %q", got, argsPath)
+	}
+	args, err := readArgsFile(argsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--add-opens", "java.base/java.lang.invoke=ALL-UNNAMED", "-classpath", "libraries/a.jar;libraries/b.jar", "net.neoforged.fml.startup.Server"}
+	if len(args) != len(want) {
+		t.Fatalf("args = %v, want %v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("args = %v, want %v", args, want)
+		}
+	}
+}
+
+func TestPreferLoaderVersion(t *testing.T) {
+	if !preferLoaderVersion("0.24.0", "0.25.0-beta.3") {
+		t.Error("a release should win over a higher prerelease")
+	}
+	if !preferLoaderVersion("0.25.0-beta.3", "0.25.0-beta.1") {
+		t.Error("the higher prerelease should win")
+	}
+	if preferLoaderVersion("0.20.0", "0.24.0") {
+		t.Error("the lower release should lose")
 	}
 }
 

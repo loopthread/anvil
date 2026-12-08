@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/loopthread/anvil/internal/core/download"
 	"github.com/loopthread/anvil/internal/core/fsutil"
@@ -19,28 +21,46 @@ import (
 )
 
 func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
+	var err error
+	if loaderVersion, err = ResolveLoaderVersion(loader, mcVersion, loaderVersion); err != nil {
+		return err
+	}
 	switch loader {
 	case LoaderVanilla:
 		return installVanilla(ctx, serverDir, mcVersion, task)
 	case LoaderFabric:
-		if loaderVersion == "" {
-			var err error
-			if loaderVersion, err = LatestFabricLoader(mcVersion); err != nil {
-				return err
-			}
-		}
 		return installFabric(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+	case LoaderQuilt:
+		return installQuilt(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderForge:
-		if loaderVersion == "" {
-			var err error
-			if loaderVersion, err = latestForgeVersion(mcVersion); err != nil {
-				return err
-			}
-		}
 		return installForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+	case LoaderNeoForge:
+		return installNeoForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
 	default:
 		return fmt.Errorf("unsupported loader %s", loader)
 	}
+}
+
+// ResolveLoaderVersion returns the requested loader version, or the latest
+// one when lv is empty. Vanilla has no loader version.
+func ResolveLoaderVersion(loader LoaderKind, mcVersion, lv string) (string, error) {
+	if lv != "" {
+		if loader == LoaderNeoForge {
+			lv = normalizeNeoForgeVersion(mcVersion, lv)
+		}
+		return lv, nil
+	}
+	switch loader {
+	case LoaderFabric:
+		return LatestFabricLoader(mcVersion)
+	case LoaderQuilt:
+		return LatestQuiltLoader(mcVersion)
+	case LoaderForge:
+		return latestForgeVersion(mcVersion)
+	case LoaderNeoForge:
+		return latestNeoForgeVersion(mcVersion)
+	}
+	return "", nil
 }
 
 func installVanilla(ctx context.Context, serverDir, mcVersion string, task *progress.Task) error {
@@ -115,6 +135,30 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 	return nil
 }
 
+func installQuilt(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
+	installerURL, err := latestQuiltInstaller()
+	if err != nil {
+		return err
+	}
+	installerPath := filepath.Join(serverDir, "quilt-installer.jar")
+	task.Stage("Downloading Quilt installer")
+	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+		return err
+	}
+	task.Stage("Running Quilt installer")
+	javaBin := java.BinaryPath(rt)
+	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath,
+		"install", "server", mcVersion, loaderVersion,
+		"--install-dir="+serverDir, "--download-server")
+	cmd.Dir = serverDir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("quilt installer failed: %w\n%s", err, tailText(string(out), 4000))
+	}
+	os.Remove(installerPath)
+	return nil
+}
+
 func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string, rt java.Runtime, task *progress.Task) error {
 	installerURL := fmt.Sprintf("https://maven.minecraftforge.net/net/minecraftforge/forge/%s-%s/forge-%s-%s-installer.jar", mcVersion, forgeVersion, mcVersion, forgeVersion)
 	installerPath := filepath.Join(serverDir, "forge-installer.jar")
@@ -129,6 +173,27 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("forge installer failed: %w\n%s", err, tailText(string(out), 4000))
+	}
+	os.Remove(installerPath)
+	return nil
+}
+
+func installNeoForge(ctx context.Context, serverDir, mcVersion, neoForgeVersion string, rt java.Runtime, task *progress.Task) error {
+	artifact, _ := neoforgeArtifact(mcVersion)
+	installerURL := fmt.Sprintf("https://maven.neoforged.net/releases/net/neoforged/%s/%s/%s-%s-installer.jar",
+		artifact, neoForgeVersion, artifact, neoForgeVersion)
+	installerPath := filepath.Join(serverDir, "neoforge-installer.jar")
+	task.Stage("Downloading NeoForge installer")
+	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+		return err
+	}
+	task.Stage("Running NeoForge installer")
+	javaBin := java.BinaryPath(rt)
+	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath, "--installServer")
+	cmd.Dir = serverDir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("neoforge installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
 	os.Remove(installerPath)
 	return nil
@@ -200,6 +265,115 @@ func latestForgeVersion(mcVersion string) (string, error) {
 	return "", fmt.Errorf("no forge version for %s", mcVersion)
 }
 
+func LatestQuiltLoader(mcVersion string) (string, error) {
+	var entries []struct {
+		Loader struct {
+			Version string `json:"version"`
+		} `json:"loader"`
+	}
+	if err := fetchJSON("https://meta.quiltmc.org/v3/versions/loader/"+mcVersion, &entries); err != nil {
+		return "", err
+	}
+	best := ""
+	for _, e := range entries {
+		v := e.Loader.Version
+		if v == "" {
+			continue
+		}
+		if best == "" || preferLoaderVersion(v, best) {
+			best = v
+		}
+	}
+	if best == "" {
+		return "", fmt.Errorf("no quilt loader for %s", mcVersion)
+	}
+	return best, nil
+}
+
+// preferLoaderVersion ranks loader versions: releases before prereleases,
+// then the higher version.
+func preferLoaderVersion(a, b string) bool {
+	aPre, bPre := strings.Contains(a, "-"), strings.Contains(b, "-")
+	if aPre != bPre {
+		return !aPre
+	}
+	return cmpVersion(a, b) > 0
+}
+
+func latestQuiltInstaller() (string, error) {
+	var installers []struct {
+		Version string `json:"version"`
+		URL     string `json:"url"`
+	}
+	if err := fetchJSON("https://meta.quiltmc.org/v3/versions/installer", &installers); err != nil {
+		return "", err
+	}
+	for _, i := range installers {
+		if i.URL != "" {
+			return i.URL, nil
+		}
+	}
+	return "", fmt.Errorf("no quilt installer")
+}
+
+// neoforgeArtifact returns the Maven artifact holding a Minecraft version's
+// NeoForge releases and the version prefix to match. 1.20.1 editions predate
+// NeoForge's own artifact and live under "forge" with the MC version prefixed.
+func neoforgeArtifact(mcVersion string) (artifact, prefix string) {
+	if cmpVersion(mcVersion, "1.20.2") < 0 {
+		return "forge", mcVersion + "-"
+	}
+	return "neoforge", neoforgeVersionPrefix(mcVersion) + "."
+}
+
+// neoforgeVersionPrefix maps a Minecraft version to the NeoForge version
+// prefix. NeoForge drops the leading "1." (1.21.1 -> 21.1) and pads the
+// version to two components; year-based versions (26.1) carry an extra
+// hotfix component (26.1 -> 26.1.0).
+func neoforgeVersionPrefix(mcVersion string) string {
+	parts := strings.Split(strings.TrimPrefix(mcVersion, "1."), ".")
+	want := 2
+	if n, _ := strconv.Atoi(parts[0]); n >= 26 {
+		want = 3
+	}
+	for len(parts) < want {
+		parts = append(parts, "0")
+	}
+	return strings.Join(parts[:want], ".")
+}
+
+// normalizeNeoForgeVersion adds the Minecraft prefix that the legacy 1.20.1
+// artifact uses, so versions copied from launchers still resolve.
+func normalizeNeoForgeVersion(mcVersion, v string) string {
+	if cmpVersion(mcVersion, "1.20.2") < 0 && !strings.HasPrefix(v, mcVersion+"-") {
+		return mcVersion + "-" + v
+	}
+	return v
+}
+
+func latestNeoForgeVersion(mcVersion string) (string, error) {
+	artifact, prefix := neoforgeArtifact(mcVersion)
+	var meta struct {
+		Versions []string `json:"versions"`
+	}
+	if err := fetchJSON("https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"+artifact, &meta); err != nil {
+		return "", err
+	}
+	best := ""
+	for _, v := range meta.Versions {
+		if !strings.HasPrefix(v, prefix) || strings.Contains(v, "-beta") || strings.Contains(v, "-alpha") {
+			continue
+		}
+		if best == "" || cmpVersion(v, best) > 0 {
+			best = v
+		}
+	}
+	if best == "" {
+		return "", fmt.Errorf("no NeoForge version for %s", mcVersion)
+	}
+	return best, nil
+}
+
 // fetchJSON GETs url and decodes its JSON body. It is used by the small
 // metadata lookups that have no caller context.
 func fetchJSON(url string, out any) error {
@@ -216,6 +390,38 @@ func fetchJSON(url string, out any) error {
 		return fmt.Errorf("request %s: status %d", url, resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// loaderArgsFile returns the JVM args file a Forge-family installer wrote
+// under libraries/ (win_args.txt on Windows, unix_args.txt elsewhere). When
+// several installs exist, the most recently written one wins.
+func loaderArgsFile(serverDir string) string {
+	name := "unix_args.txt"
+	if os.PathSeparator == '\\' {
+		name = "win_args.txt"
+	}
+	best := ""
+	var bestTime time.Time
+	_ = filepath.Walk(filepath.Join(serverDir, "libraries"), func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || info.Name() != name {
+			return nil
+		}
+		if best == "" || info.ModTime().After(bestTime) {
+			best, bestTime = path, info.ModTime()
+		}
+		return nil
+	})
+	return best
+}
+
+// readArgsFile splits a Forge/NeoForge args file into command-line arguments.
+// Entries are whitespace-separated and never contain quoted spaces.
+func readArgsFile(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(data)), nil
 }
 
 func runtimeScript(serverDir string) string {

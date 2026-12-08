@@ -19,7 +19,9 @@ const error = ref("");
 const loaderOptions = [
   { value: LoaderKind.LoaderVanilla, label: "Vanilla" },
   { value: LoaderKind.LoaderFabric, label: "Fabric" },
+  { value: LoaderKind.LoaderQuilt, label: "Quilt" },
   { value: LoaderKind.LoaderForge, label: "Forge" },
+  { value: LoaderKind.LoaderNeoForge, label: "NeoForge" },
 ];
 
 const form = reactive({

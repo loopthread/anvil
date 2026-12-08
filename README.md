@@ -61,7 +61,7 @@ anvil gui    # same, explicit
 ```
 anvil [--data-dir PATH] version
 anvil instance list
-anvil instance create --name N --mc V [--loader vanilla|fabric|forge]
+anvil instance create --name N --mc V [--loader vanilla|fabric|quilt|forge|neoforge]
                       [--loader-version V] [--port N] [--memory MB]
 anvil instance start|stop|restart|delete ID
 anvil instance send ID "command"

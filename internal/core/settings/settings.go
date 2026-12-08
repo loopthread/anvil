@@ -20,7 +20,7 @@ type Settings struct {
 	CheckJavaUpdates bool
 }
 
-var loaders = []string{"vanilla", "fabric", "forge"}
+var loaders = []string{"vanilla", "fabric", "quilt", "forge", "neoforge"}
 
 // Defaults returns the settings used when nothing is configured.
 func Defaults() Settings {

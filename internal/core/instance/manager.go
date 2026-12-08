@@ -113,9 +113,9 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 		return Instance{}, fmt.Errorf("memory must be positive")
 	}
 	switch req.Loader {
-	case LoaderVanilla, LoaderFabric, LoaderForge:
+	case LoaderVanilla, LoaderFabric, LoaderQuilt, LoaderForge, LoaderNeoForge:
 	default:
-		return Instance{}, fmt.Errorf("unsupported loader %q (supported: vanilla, fabric, forge)", req.Loader)
+		return Instance{}, fmt.Errorf("unsupported loader %q (supported: vanilla, fabric, quilt, forge, neoforge)", req.Loader)
 	}
 
 	task := parent
@@ -158,22 +158,9 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	}
 
 	// resolve loader version
-	lv := req.LoaderVersion
-	switch req.Loader {
-	case LoaderFabric:
-		if lv == "" {
-			lv, err = LatestFabricLoader(req.MCVersion)
-			if err != nil {
-				return Instance{}, err
-			}
-		}
-	case LoaderForge:
-		if lv == "" {
-			lv, err = latestForgeVersion(req.MCVersion)
-			if err != nil {
-				return Instance{}, err
-			}
-		}
+	lv, err := ResolveLoaderVersion(req.Loader, req.MCVersion, req.LoaderVersion)
+	if err != nil {
+		return Instance{}, err
 	}
 
 	if !req.SkipServerInstall {
@@ -254,7 +241,26 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 		}
 		spec.JavaPath = m.Java.JavaBinary(rt)
 		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "fabric-server-launch.jar", "nogui"}
-	case LoaderForge:
+	case LoaderQuilt:
+		if err := requireServerFile(serverDir, "quilt-server-launch.jar"); err != nil {
+			return err
+		}
+		spec.JavaPath = m.Java.JavaBinary(rt)
+		spec.Args = []string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M", "-jar", "quilt-server-launch.jar", "nogui"}
+	case LoaderForge, LoaderNeoForge:
+		// Prefer the generated args file over the run script: it lets Anvil
+		// use its own Java runtime, honor the memory setting and pass nogui,
+		// and avoids the script's trailing "pause" keeping the process alive.
+		if argsFile := loaderArgsFile(serverDir); argsFile != "" {
+			args, err := readArgsFile(argsFile)
+			if err != nil {
+				return err
+			}
+			spec.JavaPath = m.Java.JavaBinary(rt)
+			spec.Args = append([]string{"-Xmx" + strconv.Itoa(in.MemoryMB) + "M"}, args...)
+			spec.Args = append(spec.Args, "nogui")
+			break
+		}
 		script := runtimeScript(serverDir)
 		if script != "" {
 			if strings.HasSuffix(strings.ToLower(script), ".bat") {
@@ -589,10 +595,10 @@ func cmpVersion(a, b string) int {
 	for i := 0; i < n; i++ {
 		va, vb := 0, 0
 		if i < len(pa) {
-			va, _ = strconv.Atoi(pa[i])
+			va = leadingInt(pa[i])
 		}
 		if i < len(pb) {
-			vb, _ = strconv.Atoi(pb[i])
+			vb = leadingInt(pb[i])
 		}
 		if va != vb {
 			if va < vb {
@@ -602,4 +608,14 @@ func cmpVersion(a, b string) int {
 		}
 	}
 	return 0
+}
+
+// leadingInt parses the number a version component starts with, so suffixed
+// components like "1-47" (a legacy NeoForge version) compare sensibly.
+func leadingInt(s string) int {
+	n := 0
+	for i := 0; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+		n = n*10 + int(s[i]-'0')
+	}
+	return n
 }

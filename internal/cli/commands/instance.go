@@ -92,7 +92,7 @@ var instanceCreateCmd = &cobra.Command{
 func init() {
 	instanceCreateCmd.Flags().StringVar(&createName, "name", "", "Instance name")
 	instanceCreateCmd.Flags().StringVar(&createMC, "mc", "", "Minecraft version")
-	instanceCreateCmd.Flags().StringVar(&createLoader, "loader", "vanilla", "Loader: vanilla|fabric|forge")
+	instanceCreateCmd.Flags().StringVar(&createLoader, "loader", "vanilla", "Loader: vanilla|fabric|quilt|forge|neoforge")
 	instanceCreateCmd.Flags().StringVar(&createLoaderVersion, "loader-version", "", "Loader version (optional)")
 	instanceCreateCmd.Flags().IntVar(&createPort, "port", 25565, "Server port")
 	instanceCreateCmd.Flags().IntVar(&createMemory, "memory", 2048, "Memory MB")

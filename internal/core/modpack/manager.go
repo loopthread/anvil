@@ -426,11 +426,14 @@ func (m *Manager) Export(ctx context.Context, instanceID, outPath string) (out s
 		},
 		"files": []interface{}{},
 	}
-	if in.Loader == instance.LoaderFabric {
-		index["dependencies"].(map[string]string)["fabric-loader"] = in.LoaderVersion
-	}
-	if in.Loader == instance.LoaderForge {
-		index["dependencies"].(map[string]string)["forge"] = in.LoaderVersion
+	loaderKey := map[instance.LoaderKind]string{
+		instance.LoaderFabric:   "fabric-loader",
+		instance.LoaderQuilt:    "quilt-loader",
+		instance.LoaderForge:    "forge",
+		instance.LoaderNeoForge: "neoforge",
+	}[in.Loader]
+	if loaderKey != "" {
+		index["dependencies"].(map[string]string)[loaderKey] = in.LoaderVersion
 	}
 	b, _ := json.Marshal(index)
 	w, err := zw.Create("modrinth.index.json")

@@ -105,9 +105,9 @@ func (m *Manager) InspectPrism(dir string) (PrismInfo, error) {
 		case "net.minecraftforge":
 			info.Loader, info.LoaderVersion = instance.LoaderForge, c.Version
 		case "org.quiltmc.quilt-loader":
-			info.UnsupportedLoader = "Quilt"
+			info.Loader, info.LoaderVersion = instance.LoaderQuilt, c.Version
 		case "net.neoforged":
-			info.UnsupportedLoader = "NeoForge"
+			info.Loader, info.LoaderVersion = instance.LoaderNeoForge, c.Version
 		}
 	}
 	if info.Loader == instance.LoaderForge && info.MCVersion != "" {
@@ -336,7 +336,7 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 	loaderVotes := map[string]int{}
 	mcVotes := map[string]int{}
 	inspected := 0
-	var forgeLibVersion, fabricLibVersion string
+	var forgeLibVersion, fabricLibVersion, quiltLibVersion, neoforgeLibVersion string
 	for _, f := range r.File {
 		name := strings.TrimPrefix(zipEntryName(f), prefix)
 		switch {
@@ -374,6 +374,17 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 			if len(parts) > 4 {
 				fabricLibVersion = parts[4]
 			}
+		case strings.HasPrefix(name, "libraries/org/quiltmc/quilt-loader/"):
+			parts := strings.Split(name, "/")
+			if len(parts) > 4 {
+				quiltLibVersion = parts[4]
+			}
+		case strings.HasPrefix(name, "libraries/net/neoforged/neoforge/"),
+			strings.HasPrefix(name, "libraries/net/neoforged/forge/"):
+			parts := strings.Split(name, "/")
+			if len(parts) > 4 {
+				neoforgeLibVersion = parts[4]
+			}
 		}
 	}
 
@@ -400,14 +411,20 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 			case "fabric":
 				info.Loader, info.LoaderVersion = instance.LoaderFabric, ver
 			case "neoforge":
-				info.UnsupportedLoader = "NeoForge"
+				info.Loader, info.LoaderVersion = instance.LoaderNeoForge, ver
 			case "quilt":
-				info.UnsupportedLoader = "Quilt"
+				info.Loader, info.LoaderVersion = instance.LoaderQuilt, ver
 			}
 		}
 	}
 	if forgeLibVersion != "" {
 		info.Loader, info.LoaderVersion = instance.LoaderForge, forgeLibVersion
+	}
+	if neoforgeLibVersion != "" && info.Loader == instance.LoaderVanilla {
+		info.Loader, info.LoaderVersion = instance.LoaderNeoForge, neoforgeLibVersion
+	}
+	if quiltLibVersion != "" && info.Loader == instance.LoaderVanilla {
+		info.Loader, info.LoaderVersion = instance.LoaderQuilt, quiltLibVersion
 	}
 	if fabricLibVersion != "" && info.Loader == instance.LoaderVanilla {
 		info.Loader, info.LoaderVersion = instance.LoaderFabric, fabricLibVersion
@@ -422,9 +439,9 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 		case "forge":
 			info.Loader = instance.LoaderForge
 		case "neoforge":
-			info.UnsupportedLoader = "NeoForge"
+			info.Loader = instance.LoaderNeoForge
 		case "quilt":
-			info.UnsupportedLoader = "Quilt"
+			info.Loader = instance.LoaderQuilt
 		}
 	}
 	return info, nil
