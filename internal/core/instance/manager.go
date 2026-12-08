@@ -336,7 +336,14 @@ func (m *Manager) SendCommand(id, cmd string) error {
 	if err != nil {
 		return err
 	}
-	// Prefer RCON so commands work across processes.
+	// Prefer the stdin of a server this process owns: the server echoes the
+	// command and its result to the console log. RCON is the fallback for a
+	// server started by another Anvil process, which has no stdin handle here.
+	if m.Proc.HasLocal(id) {
+		if err := m.Proc.SendCommand(id, cmd); err == nil {
+			return nil
+		}
+	}
 	if c, err := rcon.Dial(fmt.Sprintf("127.0.0.1:%d", in.RCONPort), in.RCONPassword, 5*time.Second); err == nil {
 		defer c.Close()
 		_, err := c.Command(cmd)

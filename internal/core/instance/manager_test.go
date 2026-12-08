@@ -1,6 +1,10 @@
 package instance
 
 import (
+	"bufio"
+	"context"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +13,7 @@ import (
 	"time"
 
 	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/serverproc"
 	"github.com/loopthread/anvil/internal/core/store"
 )
 
@@ -36,6 +41,88 @@ func newManagerFixture(t *testing.T) (*Manager, string) {
 		t.Fatal(err)
 	}
 	return m, serverDir
+}
+
+// TestInstanceServerHelperProcess is re-executed as a fake server by
+// TestSendCommandPrefersStdinForLocalServer: it echoes stdin to stdout.
+func TestInstanceServerHelperProcess(t *testing.T) {
+	if os.Getenv("ANVIL_INSTANCE_HELPER") != "1" {
+		return
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		line := scanner.Text()
+		fmt.Println("echo: " + line)
+		if line == "stop" {
+			os.Exit(0)
+		}
+	}
+	os.Exit(0)
+}
+
+func TestSendCommandPrefersStdinForLocalServer(t *testing.T) {
+	t.Setenv("ANVIL_INSTANCE_HELPER", "1")
+	m, _ := newManagerFixture(t)
+	m.Proc = serverproc.NewManager(nil, nil, t.TempDir())
+
+	// Stand-in for the server's RCON listener: a connection means the command
+	// was sent over RCON instead of the local process stdin.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan struct{}, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		accepted <- struct{}{}
+		c.Close()
+	}()
+	if err := m.Repo().Create(Instance{
+		ID: "console", Name: "Console", MCVersion: "1.20.1", Loader: LoaderVanilla,
+		Port: 25566, RCONPort: ln.Addr().(*net.TCPAddr).Port, RCONPassword: "secret",
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.Proc.Start(context.Background(), serverproc.StartSpec{
+		InstanceID: "console",
+		WorkDir:    t.TempDir(),
+		Command:    []string{os.Args[0], "-test.run=TestInstanceServerHelperProcess"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Proc.Stop("console") }()
+
+	if err := m.SendCommand("console", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		found := false
+		for _, l := range m.Proc.Logs("console", 100) {
+			if strings.Contains(l, "echo: hello") {
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("command did not reach stdin; logs: %v", m.Proc.Logs("console", 100))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	select {
+	case <-accepted:
+		t.Fatal("SendCommand used RCON instead of the local process stdin")
+	case <-time.After(100 * time.Millisecond):
+	}
 }
 
 func TestRequireServerFile(t *testing.T) {
