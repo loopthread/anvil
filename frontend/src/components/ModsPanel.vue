@@ -101,7 +101,7 @@ onMounted(load);
         <input v-model="search" placeholder="Search mods…" aria-label="Search mods" />
       </div>
       <span class="tiny muted count">
-        {{ entries.length }} mods · {{ enabledCount }} enabled
+        {{ entries.length }} mod{{ entries.length === 1 ? "" : "s" }} · {{ enabledCount }} enabled
         <template v-if="identifiedCount"> · {{ identifiedCount }} on Modrinth</template>
       </span>
       <button class="btn primary sm" :disabled="adding" @click="add">

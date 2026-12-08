@@ -23,6 +23,14 @@ let seq = 0;
 
 const running = computed(() => isRunning(props.instanceId));
 
+const MAX_EXCHANGES = 100;
+
+function pushExchange(command: string, output: string, failed = false) {
+  exchanges.value.unshift({ id: ++seq, command, output, failed });
+  // Keep the transcript bounded during long sessions.
+  if (exchanges.value.length > MAX_EXCHANGES) exchanges.value.length = MAX_EXCHANGES;
+}
+
 const quick = [
   { label: "Players", cmd: "list" },
   { label: "Save all", cmd: "save-all" },
@@ -37,16 +45,11 @@ async function run(cmd: string) {
   busy.value = true;
   try {
     const out = await InstanceService.RCONCommand(props.instanceId, c);
-    exchanges.value.unshift({ id: ++seq, command: c, output: out || "(no response)" });
+    pushExchange(c, out || "(no response)");
     history.value.unshift(c);
     historyIndex.value = -1;
   } catch (e) {
-    exchanges.value.unshift({
-      id: ++seq,
-      command: c,
-      output: errorMessage(e),
-      failed: true,
-    });
+    pushExchange(c, errorMessage(e), true);
   } finally {
     busy.value = false;
     command.value = "";
@@ -55,27 +58,28 @@ async function run(cmd: string) {
 
 async function say() {
   const msg = broadcast.value.trim();
-  if (!msg || !running.value) return;
+  if (!msg || !running.value || busy.value) return;
+  busy.value = true;
   try {
     await InstanceService.Say(props.instanceId, msg);
-    exchanges.value.unshift({ id: ++seq, command: `say ${msg}`, output: "Broadcast sent." });
+    pushExchange(`say ${msg}`, "Broadcast sent.");
     broadcast.value = "";
   } catch (e) {
-    exchanges.value.unshift({
-      id: ++seq,
-      command: `say ${msg}`,
-      output: errorMessage(e),
-      failed: true,
-    });
+    pushExchange(`say ${msg}`, errorMessage(e), true);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function saveAll() {
+  busy.value = true;
   try {
     await InstanceService.SaveAll(props.instanceId);
-    exchanges.value.unshift({ id: ++seq, command: "save-all", output: "World saved." });
+    pushExchange("save-all", "World saved.");
   } catch (e) {
-    exchanges.value.unshift({ id: ++seq, command: "save-all", output: errorMessage(e), failed: true });
+    pushExchange("save-all", errorMessage(e), true);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -133,14 +137,19 @@ function historyNext() {
         :disabled="!running"
         placeholder="Broadcast a message to all players…"
       />
-      <button class="btn sm" type="submit" :disabled="!running || !broadcast.trim()">
-        <Icon name="send" :size="13" /> Say
+      <button class="btn sm" type="submit" :disabled="!running || busy || !broadcast.trim()">
+        <span v-if="busy" class="spinner" />
+        <Icon v-else name="send" :size="13" /> Say
       </button>
     </form>
 
+    <div class="transcript-head">
+      <span class="tiny muted">Responses, newest first</span>
+      <button v-if="exchanges.length" class="btn xs ghost" @click="exchanges = []">Clear</button>
+    </div>
     <div class="transcript">
       <div v-if="!exchanges.length" class="muted small transcript-empty">
-        Responses appear here, newest first.
+        Run a command to see its response here.
       </div>
       <div v-for="x in exchanges" :key="x.id" class="exchange" :class="{ failed: x.failed }">
         <div class="exchange-cmd mono">&gt; {{ x.command }}</div>
@@ -172,6 +181,12 @@ function historyNext() {
 }
 .quick {
   gap: 0.35rem;
+}
+.transcript-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .transcript {
   display: flex;
