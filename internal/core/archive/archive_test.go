@@ -135,6 +135,86 @@ func TestCountZip(t *testing.T) {
 	}
 }
 
+func TestExtractTarGzPreservesMode(t *testing.T) {
+	src := makeTarGz(t,
+		[]*tar.Header{
+			{Name: "bin/java", Mode: 0o755, Size: 1, Typeflag: tar.TypeReg},
+			{Name: "conf/data.txt", Mode: 0o600, Size: 1, Typeflag: tar.TypeReg},
+		},
+		[][]byte{[]byte("x"), []byte("y")})
+	dest := t.TempDir()
+	if err := ExtractTarGz(context.Background(), src, dest, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dest, "bin", "java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("bin/java mode = %v, want executable", info.Mode().Perm())
+	}
+	info, err = os.Stat(filepath.Join(dest, "conf", "data.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("conf/data.txt mode = %v, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestExtractTarGzDefaultsMode(t *testing.T) {
+	src := makeTarGz(t,
+		[]*tar.Header{{Name: "plain.txt", Mode: 0, Size: 1, Typeflag: tar.TypeReg}},
+		[][]byte{[]byte("x")})
+	dest := t.TempDir()
+	if err := ExtractTarGz(context.Background(), src, dest, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dest, "plain.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o400 == 0 {
+		t.Fatalf("plain.txt mode = %v, want readable", info.Mode().Perm())
+	}
+}
+
+func TestExtractZipPreservesMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "modes.zip")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	hdr := &zip.FileHeader{Name: "bin/java", Method: zip.Deflate}
+	hdr.SetMode(0o755)
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := t.TempDir()
+	if err := ExtractZip(context.Background(), path, dest, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dest, "bin", "java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("bin/java mode = %v, want executable", info.Mode().Perm())
+	}
+}
+
 func TestReadZipEntry(t *testing.T) {
 	src := makeZip(t, map[string]string{"a.txt": "hello"})
 	data, err := ReadZipEntry(src, "a.txt")

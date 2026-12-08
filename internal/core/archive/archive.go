@@ -63,7 +63,7 @@ func ExtractZip(ctx context.Context, src, dest, label string, task *progress.Tas
 		if err != nil {
 			return err
 		}
-		out, err := os.Create(target)
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, fileMode(f.Mode()))
 		if err != nil {
 			rc.Close()
 			return err
@@ -121,7 +121,7 @@ func ExtractTarGz(ctx context.Context, src, dest, label string, task *progress.T
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
-			out, err := os.Create(target)
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, fileMode(hdr.FileInfo().Mode()))
 			if err != nil {
 				return err
 			}
@@ -132,6 +132,17 @@ func ExtractTarGz(ctx context.Context, src, dest, label string, task *progress.T
 			}
 		}
 	}
+}
+
+// fileMode returns the permission bits to create an extracted file with.
+// Archives may carry no mode at all (common for zips written on Windows), so
+// fall back to 0644. Executable bits matter: extracted Java runtimes must
+// keep bin/java executable.
+func fileMode(m os.FileMode) os.FileMode {
+	if perm := m.Perm(); perm != 0 {
+		return perm
+	}
+	return 0o644
 }
 
 // CountZip returns the number of file entries and their uncompressed size.
