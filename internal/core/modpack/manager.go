@@ -309,7 +309,9 @@ func (m *Manager) Export(ctx context.Context, instanceID, outPath string) (out s
 	if outPath == "" {
 		outPath = filepath.Join(m.Paths.Cache, "exports", instanceID+".mrpack")
 	}
-	os.MkdirAll(filepath.Dir(outPath), 0o755)
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return "", err
+	}
 	f, err := os.Create(outPath)
 	if err != nil {
 		return "", err

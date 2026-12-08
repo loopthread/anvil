@@ -334,7 +334,7 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 	inspected := 0
 	var forgeLibVersion, fabricLibVersion string
 	for _, f := range r.File {
-		name := strings.TrimPrefix(f.Name, prefix)
+		name := strings.TrimPrefix(zipEntryName(f), prefix)
 		switch {
 		case name == "manifest.json":
 			if data, err := readZipEntry(f); err == nil && json.Unmarshal(data, &manifest) == nil {
@@ -357,8 +357,8 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 			}
 		case strings.HasPrefix(name, "libraries/net/minecraftforge/forge/"):
 			parts := strings.Split(name, "/")
-			if len(parts) > 5 {
-				if mc, ver, ok := strings.Cut(parts[5], "-"); ok {
+			if len(parts) > 4 {
+				if mc, ver, ok := strings.Cut(parts[4], "-"); ok {
 					forgeLibVersion = ver
 					if info.MCVersion == "" {
 						info.MCVersion = mc
@@ -367,8 +367,8 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 			}
 		case strings.HasPrefix(name, "libraries/net/fabricmc/fabric-loader/"):
 			parts := strings.Split(name, "/")
-			if len(parts) > 5 {
-				fabricLibVersion = parts[5]
+			if len(parts) > 4 {
+				fabricLibVersion = parts[4]
 			}
 		}
 	}
@@ -426,6 +426,12 @@ func (m *Manager) InspectServerPack(zipPath string) (ServerPackInfo, error) {
 	return info, nil
 }
 
+// zipEntryName normalizes an archive entry name: zips created from a
+// directory listing sometimes prefix every entry with "./".
+func zipEntryName(f *zip.File) string {
+	return strings.TrimPrefix(f.Name, "./")
+}
+
 // zipRootPrefix returns the common wrapper directory of a zip ("Pack/") or ""
 // when entries live at the root. A single top-level directory is only treated
 // as a wrapper when its contents look like a pack root, so a zip that simply
@@ -436,7 +442,7 @@ func zipRootPrefix(r *zip.ReadCloser) string {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		name := strings.TrimPrefix(f.Name, "./")
+		name := zipEntryName(f)
 		if !strings.Contains(name, "/") {
 			return ""
 		}
@@ -451,8 +457,8 @@ func zipRootPrefix(r *zip.ReadCloser) string {
 		return ""
 	}
 	for _, f := range r.File {
-		rest := strings.TrimPrefix(f.Name, prefix+"/")
-		if rest == f.Name {
+		rest := strings.TrimPrefix(zipEntryName(f), prefix+"/")
+		if rest == zipEntryName(f) {
 			continue
 		}
 		top := strings.SplitN(rest, "/", 2)[0]
@@ -604,7 +610,7 @@ func extractServerPack(ctx context.Context, zipPath, dest string, task *progress
 	var selected []*zip.File
 	var relNames []string
 	for _, f := range r.File {
-		rel := strings.TrimPrefix(f.Name, prefix)
+		rel := strings.TrimPrefix(zipEntryName(f), prefix)
 		if !includeServerPackEntry(rel) || strings.HasSuffix(rel, "/") {
 			continue
 		}
