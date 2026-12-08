@@ -135,7 +135,9 @@ func (m *Manager) Cancel(id string) error {
 	if !ok {
 		return fmt.Errorf("operation is no longer running")
 	}
-	t.requestCancel()
+	if !t.requestCancel() {
+		return fmt.Errorf("operation cannot be cancelled")
+	}
 	return nil
 }
 
@@ -344,16 +346,17 @@ func (t *Task) End(err error) {
 	t.Finish("")
 }
 
-func (t *Task) requestCancel() {
+func (t *Task) requestCancel() bool {
 	t.mu.Lock()
-	if t.done || t.cancelRequested {
+	if t.done || t.cancelRequested || !t.cancelable {
 		t.mu.Unlock()
-		return
+		return false
 	}
 	t.cancelRequested = true
 	t.mu.Unlock()
 	t.emit(PhaseProgress, true)
 	t.cancel()
+	return true
 }
 
 func (t *Task) close() {

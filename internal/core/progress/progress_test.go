@@ -81,6 +81,21 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+func TestCancelNotAllowed(t *testing.T) {
+	m := NewManager(nil)
+	task := m.Start(context.Background(), KindBackupRestore, "Restoring", "inst-1")
+	task.Cancelable(false)
+	if err := m.Cancel(task.ID()); err == nil {
+		t.Fatal("cancelling a non-cancelable task should fail")
+	}
+	select {
+	case <-task.Ctx(context.Background()).Done():
+		t.Fatal("a non-cancelable task must not be cancelled")
+	default:
+	}
+	task.Finish("")
+}
+
 func TestFailReportsCancellation(t *testing.T) {
 	bus := events.New()
 	ch := bus.Subscribe(Topic, 16)
