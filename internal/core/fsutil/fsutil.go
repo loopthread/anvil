@@ -48,9 +48,12 @@ func UniquePath(dir, name string) string {
 	}
 }
 
-// SafeName rejects paths: only a plain file name is allowed.
+// SafeName rejects paths: only a plain file name is allowed. Both separators
+// are rejected on every OS so a name accepted here stays valid if the data
+// directory is used from another platform.
 func SafeName(name string) (string, error) {
-	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+	if name == "" || name == "." || name == ".." ||
+		strings.ContainsAny(name, `/\`) || filepath.Base(name) != name {
 		return "", fmt.Errorf("invalid file name %q", name)
 	}
 	return name, nil
