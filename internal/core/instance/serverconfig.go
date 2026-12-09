@@ -57,11 +57,11 @@ func (m *Manager) SaveServerProperties(id string, doc PropertiesDoc) error {
 		if err := os.MkdirAll(filepath.Dir(backup), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(backup, current.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(backup, current.Bytes(), 0o600); err != nil {
 			return err
 		}
 	}
-	return writeFileAtomic(path, doc.Bytes(), 0o644)
+	return writeFileAtomic(path, doc.Bytes(), 0o600)
 }
 
 // checkManagedProperties rejects changes to keys Anvil owns. Values are

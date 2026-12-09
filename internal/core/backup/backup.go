@@ -57,7 +57,8 @@ func (m *Manager) createBackupFile(instID string) (*os.File, string, error) {
 			name = fmt.Sprintf("%s-%d.zip", ts, i)
 		}
 		path := filepath.Join(dir, name)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		// Backups contain server.properties with the RCON password.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
 			return f, path, nil
 		}

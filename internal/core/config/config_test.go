@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -43,6 +44,15 @@ func TestNewPathsCreatesLayout(t *testing.T) {
 	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
 			t.Errorf("%s was not created: %v", d, err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(p.DataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+			t.Errorf("data dir mode = %o, want no group/other access", perm)
 		}
 	}
 }

@@ -483,7 +483,7 @@ func WriteServerProperties(serverDir string, in Instance) error {
 		doc = ParseProperties(data)
 	}
 	doc.Merge(ManagedServerProperties(in))
-	if err := writeFileAtomic(path, doc.Bytes(), 0o644); err != nil {
+	if err := writeFileAtomic(path, doc.Bytes(), 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644)

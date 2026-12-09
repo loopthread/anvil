@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"os"
 
 	_ "modernc.org/sqlite"
 )
@@ -43,6 +44,9 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	// The database stores RCON passwords: keep it owner-only. The data dir is
+	// 0700 already, so a failure here is not worth refusing to open the DB.
+	_ = os.Chmod(path, 0o600)
 	return db, nil
 }
 

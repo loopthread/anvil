@@ -64,10 +64,17 @@ func NewPaths(dataDir string) (Paths, error) {
 		Run:       filepath.Join(dataDir, "run"),
 		Logs:      filepath.Join(dataDir, "logs"),
 	}
+	// The data dir holds RCON passwords, the database and world backups, so
+	// keep it private: 0700 makes everything below it unreachable for other
+	// local users.
 	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			return Paths{}, fmt.Errorf("create data dir %s: %w", d, err)
 		}
+	}
+	// Tighten existing installs that were created world-readable.
+	if err := os.Chmod(p.DataDir, 0o700); err != nil {
+		return Paths{}, fmt.Errorf("secure data dir %s: %w", p.DataDir, err)
 	}
 	return p, nil
 }
