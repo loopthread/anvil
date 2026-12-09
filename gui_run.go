@@ -4,17 +4,27 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 	"log"
 
 	"github.com/loopthread/anvil/internal/core/progress"
 	"github.com/loopthread/anvil/internal/gui/services"
 	"github.com/loopthread/anvil/internal/state"
+	"github.com/loopthread/anvil/internal/web"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
+
+// The desktop binary carries the frontend, so `anvil web` works without a
+// frontend/dist directory on disk.
+func init() {
+	if sub, err := fs.Sub(assets, "frontend/dist"); err == nil {
+		web.Assets = sub
+	}
+}
 
 func runGUI() {
 	if err := state.Init(""); err != nil {

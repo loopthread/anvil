@@ -1,0 +1,240 @@
+package web
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/progress"
+)
+
+type fakeService struct{}
+
+func (fakeService) Echo(s string) (string, error) { return "hello " + s, nil }
+func (fakeService) Sum(a, b int) int              { return a + b }
+func (fakeService) Pair() (int, bool)             { return 7, true }
+func (fakeService) Nothing()                      {}
+func (fakeService) Fail() error                   { return errors.New("boom") }
+func (fakeService) Boom() string                  { panic("kaboom") }
+
+func testServer(t *testing.T) *Server {
+	t.Helper()
+	assets := fstest.MapFS{
+		"index.html":    &fstest.MapFile{Data: []byte("<html><head></head><body>app</body></html>")},
+		"assets/app.js": &fstest.MapFile{Data: []byte("console.log(1)")},
+	}
+	s, err := newServer("secret", assets, map[string]any{"Fake": fakeService{}}, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func get(t *testing.T, h http.Handler, target string, mutate func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	if mutate != nil {
+		mutate(req)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestIndexInjectsWebFlag(t *testing.T) {
+	s := testServer(t)
+	rec := get(t, s.Handler(), "/", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "window.__ANVIL_WEB__ = true") {
+		t.Fatalf("index does not mark the web transport: %s", rec.Body.String())
+	}
+}
+
+func TestAssetsAndSPAFallback(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	if rec := get(t, h, "/assets/app.js", nil); rec.Body.String() != "console.log(1)" {
+		t.Fatalf("asset body = %q", rec.Body.String())
+	}
+	if rec := get(t, h, "/some/client/route", nil); !strings.Contains(rec.Body.String(), "<body>app</body>") {
+		t.Fatalf("fallback body = %q", rec.Body.String())
+	}
+}
+
+func TestAuth(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	cases := []struct {
+		name   string
+		mutate func(*http.Request)
+		want   int
+	}{
+		{"none", nil, http.StatusUnauthorized},
+		{"wrong cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "nope"}) }, http.StatusUnauthorized},
+		{"cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"}) }, http.StatusOK},
+		{"bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer secret") }, http.StatusOK},
+		{"wrong bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") }, http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/call", strings.NewReader(`{"service":"Fake","method":"Nothing","args":[]}`))
+			if tc.mutate != nil {
+				tc.mutate(req)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestLoginAndSession(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(body)))
+		return rec
+	}
+	if rec := post(`{"token":"wrong"}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong token status = %d", rec.Code)
+	}
+	rec := post(`{"token":"secret"}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("login status = %d", rec.Code)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 || cookies[0].Name != sessionCookie || !cookies[0].HttpOnly {
+		t.Fatalf("expected an HttpOnly session cookie, got %#v", cookies)
+	}
+	if got := get(t, h, "/api/session", func(r *http.Request) { r.AddCookie(cookies[0]) }); got.Code != http.StatusNoContent {
+		t.Fatalf("session status = %d", got.Code)
+	}
+}
+
+func TestCallDispatch(t *testing.T) {
+	s := testServer(t)
+	cases := []struct {
+		name    string
+		body    string
+		want    string // JSON result
+		wantErr string
+	}{
+		{name: "string", body: `{"service":"Fake","method":"Echo","args":["world"]}`, want: `["hello world"]`},
+		{name: "numbers", body: `{"service":"Fake","method":"Sum","args":[2,3]}`, want: `[5]`},
+		{name: "tuple", body: `{"service":"Fake","method":"Pair","args":[]}`, want: `[7,true]`},
+		{name: "void", body: `{"service":"Fake","method":"Nothing","args":[]}`, want: `[]`},
+		{name: "service error", body: `{"service":"Fake","method":"Fail","args":[]}`, wantErr: "boom"},
+		{name: "panic", body: `{"service":"Fake","method":"Boom","args":[]}`, wantErr: "panicked"},
+		{name: "unknown service", body: `{"service":"Nope","method":"X","args":[]}`, wantErr: "unknown service"},
+		{name: "unknown method", body: `{"service":"Fake","method":"Nope","args":[]}`, wantErr: "unknown method"},
+		{name: "too few args", body: `{"service":"Fake","method":"Sum","args":[1]}`, wantErr: "expects 2 arguments"},
+		{name: "bad arg type", body: `{"service":"Fake","method":"Sum","args":["a",2]}`, wantErr: "argument 1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/call", strings.NewReader(tc.body))
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+			s.Handler().ServeHTTP(rec, req)
+			if tc.wantErr != "" {
+				if rec.Code == http.StatusOK {
+					t.Fatalf("expected an error, got %s", rec.Body.String())
+				}
+				if !strings.Contains(rec.Body.String(), tc.wantErr) {
+					t.Fatalf("error = %s, want %q", rec.Body.String(), tc.wantErr)
+				}
+				return
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			var got callResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(got.Result)
+			if string(raw) != tc.want {
+				t.Fatalf("result = %s, want %s", raw, tc.want)
+			}
+		})
+	}
+}
+
+func TestEventsStream(t *testing.T) {
+	s := testServer(t)
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+
+	s.events.Publish(progress.Topic, progress.Event{TaskID: "task-1", Phase: progress.PhaseStart, Title: "Working"})
+
+	lines := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	timeout := time.After(5 * time.Second)
+	var seen []string
+	for {
+		select {
+		case <-timeout:
+			t.Fatalf("timed out waiting for an event; saw %q", seen)
+		case line, ok := <-lines:
+			if !ok {
+				t.Fatalf("stream closed; saw %q", seen)
+			}
+			seen = append(seen, line)
+			if strings.HasPrefix(line, "data: ") {
+				if !strings.Contains(line, `"taskId":"task-1"`) {
+					t.Fatalf("unexpected event data: %s", line)
+				}
+				return
+			}
+		}
+	}
+}
+
+func TestNewTokenIsRandom(t *testing.T) {
+	a, err := NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b || len(a) != 64 {
+		t.Fatalf("tokens = %q, %q", a, b)
+	}
+}

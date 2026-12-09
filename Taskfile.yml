@@ -52,6 +52,13 @@ tasks:
     cmds:
       - task: common:build:server
 
+  build:web:
+    summary: Builds the headless binary with the web UI embedded
+    cmds:
+      - pnpm --dir frontend install
+      - pnpm --dir frontend build
+      - go build -tags server,web -o "{{.BIN_DIR}}/{{.APP_NAME}}-server" .
+
   run:server:
     summary: Runs the application in server mode
     cmds:
