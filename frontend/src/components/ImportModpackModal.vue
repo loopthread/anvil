@@ -6,8 +6,10 @@ import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { loadSettings, useSettings } from "../lib/settings";
 import { validateServerSettings } from "../lib/validate";
 import { toast } from "../lib/toast";
+import { isWeb } from "../lib/web";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
+import PathPicker from "./PathPicker.vue";
 import TaskProgress from "./TaskProgress.vue";
 
 const props = defineProps<{ source: "prism" | "server-pack" }>();
@@ -20,6 +22,7 @@ const importing = ref(false);
 const error = ref("");
 const prism = ref<PrismInfo | null>(null);
 const pack = ref<ServerPackInfo | null>(null);
+const pickerOpen = ref(false);
 
 const form = reactive({
   name: "",
@@ -64,6 +67,10 @@ onMounted(async () => {
 
 async function browse() {
   error.value = "";
+  if (isWeb) {
+    pickerOpen.value = true;
+    return;
+  }
   try {
     const picked =
       props.source === "prism"
@@ -75,6 +82,13 @@ async function browse() {
   } catch (e) {
     error.value = errorMessage(e);
   }
+}
+
+function onPicked(value: string | string[]) {
+  const picked = Array.isArray(value) ? value[0] : value;
+  if (!picked) return;
+  path.value = picked;
+  void inspect();
 }
 
 async function inspect() {
@@ -264,6 +278,15 @@ async function doImport() {
         </button>
       </div>
     </div>
+
+    <PathPicker
+      v-if="pickerOpen"
+      :title="source === 'prism' ? 'Choose a Prism instance folder' : 'Choose a server pack zip'"
+      :mode="source === 'prism' ? 'dir' : 'file'"
+      :filters="source === 'prism' ? [] : ['*.zip']"
+      @close="pickerOpen = false"
+      @picked="onPicked"
+    />
   </Modal>
 </template>
 

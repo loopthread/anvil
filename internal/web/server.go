@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -52,11 +53,12 @@ const (
 
 // Server serves the frontend and the service bridge.
 type Server struct {
-	token    string
-	assets   fs.FS
-	index    []byte
-	services map[string]any
-	events   *events.Bus
+	token     string
+	assets    fs.FS
+	index     []byte
+	services  map[string]any
+	events    *events.Bus
+	uploadDir string
 }
 
 // New builds the web server from the process-wide state. state.Init must have
@@ -83,10 +85,11 @@ func New(opts Options) (*Server, error) {
 
 func newServer(token string, assets fs.FS, services map[string]any, bus *events.Bus) (*Server, error) {
 	s := &Server{
-		token:    token,
-		assets:   assets,
-		services: services,
-		events:   bus,
+		token:     token,
+		assets:    assets,
+		services:  services,
+		events:    bus,
+		uploadDir: filepath.Join(state.Paths.Cache, "uploads"),
 	}
 	idx, err := fs.ReadFile(assets, indexFile)
 	if err != nil {
@@ -132,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/session", s.handleSession)
 	mux.HandleFunc("POST /api/call", s.requireAuth(s.handleCall))
+	mux.HandleFunc("POST /api/upload", s.requireAuth(s.handleUpload))
 	mux.HandleFunc("GET /api/events", s.requireAuth(s.handleEvents))
 	mux.HandleFunc("GET /", s.handleAssets)
 	return mux

@@ -8,12 +8,14 @@ import { clearJavaUpdates, startJavaUpdateChecks, stopJavaUpdateChecks } from ".
 import { toast } from "../lib/toast";
 import Icon from "../components/Icon.vue";
 import MCVersionSelect from "../components/MCVersionSelect.vue";
+import PathPicker from "../components/PathPicker.vue";
 
 const settings = useSettings();
 const form = reactive({ ...settings.values });
 const saving = ref(false);
 const dirDraft = ref("");
 const applyingDir = ref(false);
+const pickerOpen = ref(false);
 
 const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(settings.values));
 
@@ -65,12 +67,21 @@ async function copyDataDir() {
 }
 
 async function browseDataDir() {
+  if (isWeb) {
+    pickerOpen.value = true;
+    return;
+  }
   try {
     const picked = await pickDataDir();
     if (picked) dirDraft.value = picked;
   } catch (e) {
     toast(errorMessage(e), "error");
   }
+}
+
+function onDataDirPicked(value: string | string[]) {
+  const picked = Array.isArray(value) ? value[0] : value;
+  if (picked) dirDraft.value = picked;
 }
 
 async function applyDataDir() {
@@ -230,6 +241,15 @@ onMounted(() => {
         Save settings
       </button>
     </div>
+
+    <PathPicker
+      v-if="pickerOpen"
+      title="Choose data directory"
+      mode="dir"
+      :initial="settings.dataDir"
+      @close="pickerOpen = false"
+      @picked="onDataDirPicked"
+    />
   </div>
 </template>
 

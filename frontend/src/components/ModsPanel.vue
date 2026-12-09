@@ -5,7 +5,9 @@ import type { ModEntry } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
+import { isWeb } from "../lib/web";
 import Icon from "./Icon.vue";
+import PathPicker from "./PathPicker.vue";
 
 const props = defineProps<{ instanceId: string }>();
 
@@ -13,6 +15,7 @@ const entries = ref<ModEntry[]>([]);
 const loading = ref(false);
 const busy = ref("");
 const adding = ref(false);
+const pickerOpen = ref(false);
 const search = ref("");
 const error = ref("");
 
@@ -77,10 +80,27 @@ async function remove(entry: ModEntry) {
 }
 
 async function add() {
+  // The browser has no native dialog; the path picker can also upload local
+  // jars, so both desktop and web end up with server-side paths.
+  if (isWeb) {
+    pickerOpen.value = true;
+    return;
+  }
   adding.value = true;
   try {
     const paths = await ModsService.PickFiles();
-    if (!paths?.length) return;
+    await addPaths(paths ?? []);
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    adding.value = false;
+  }
+}
+
+async function addPaths(paths: string[]) {
+  if (!paths.length) return;
+  adding.value = true;
+  try {
     const added = (await ModsService.Add(props.instanceId, paths)) ?? [];
     toast(`Added ${added.length} mod${added.length === 1 ? "" : "s"}`, "success");
     await load();
@@ -89,6 +109,10 @@ async function add() {
   } finally {
     adding.value = false;
   }
+}
+
+function onPicked(value: string | string[]) {
+  void addPaths(Array.isArray(value) ? value : [value]);
 }
 
 watch(() => props.instanceId, load);
@@ -159,6 +183,15 @@ onMounted(load);
         <Icon name="plus" :size="12" /> Add mods
       </button>
     </div>
+
+    <PathPicker
+      v-if="pickerOpen"
+      title="Add mod jars"
+      mode="files"
+      :filters="['*.jar']"
+      @close="pickerOpen = false"
+      @picked="onPicked"
+    />
   </div>
 </template>
 

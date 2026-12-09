@@ -2,11 +2,15 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -222,6 +226,51 @@ func TestEventsStream(t *testing.T) {
 				return
 			}
 		}
+	}
+}
+
+func TestUpload(t *testing.T) {
+	s := testServer(t)
+	s.uploadDir = t.TempDir()
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", "../evil.jar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte("jar bytes")); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/upload", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Paths []string `json:"paths"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Paths) != 1 {
+		t.Fatalf("paths = %v", got.Paths)
+	}
+	// The client-supplied directory must be stripped, and the file kept under
+	// the configured upload directory.
+	if filepath.Base(got.Paths[0]) != "evil.jar" || !strings.HasPrefix(got.Paths[0], s.uploadDir) {
+		t.Fatalf("unexpected upload path %q (upload dir %q)", got.Paths[0], s.uploadDir)
+	}
+	content, err := os.ReadFile(got.Paths[0])
+	if err != nil || string(content) != "jar bytes" {
+		t.Fatalf("content = %q, err = %v", content, err)
 	}
 }
 
