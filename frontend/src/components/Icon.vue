@@ -33,6 +33,7 @@ const icons: Record<string, string> = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>',
   zap: '<path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>',
+  activity: '<path d="M3 12h4l2.5-7 4 14 2.5-7h5"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
   settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',

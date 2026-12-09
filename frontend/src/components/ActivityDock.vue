@@ -14,25 +14,28 @@ import Icon from "./Icon.vue";
 import ProgressBar from "./ProgressBar.vue";
 
 const state = useProgress();
-const collapsed = ref(false);
+const open = ref(false);
 
 const active = computed(() => activeTasks());
 const finished = computed(() => finishedTasks());
-const shown = computed(() => [...active.value, ...finished.value].slice(0, 4));
-const count = computed(() => Object.keys(state.tasks).length);
+const shown = computed(() => [...active.value, ...finished.value].slice(0, 6));
+const count = computed(() => active.value.length + finished.value.length);
 const hidden = computed(() => Math.max(0, active.value.length + finished.value.length - shown.value.length));
+
+function toggle() {
+  open.value = !open.value;
+}
 </script>
 
 <template>
-  <div v-if="count" class="dock">
-    <Transition name="dock" appear>
-      <div v-if="!collapsed" class="dock-card card">
+  <div class="dock">
+    <Transition name="dock">
+      <div v-if="open" id="activity-panel" class="dock-card card" role="region" aria-label="Activity">
         <header class="dock-head">
-          <span class="dock-title">
-            <span v-if="active.length" class="pulse" />
-            Activity
+          <span class="dock-title">Activity</span>
+          <span class="dock-count tiny">
+            {{ active.length ? `${active.length} running` : count ? "finished" : "idle" }}
           </span>
-          <span class="dock-count tiny">{{ active.length ? `${active.length} running` : "finished" }}</span>
           <button
             v-if="finished.length"
             class="btn xs ghost"
@@ -41,11 +44,18 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
           >
             Clear
           </button>
-          <button class="btn xs ghost icon" aria-label="Collapse activity" @click="collapsed = true">
-            <Icon name="chevron" :size="12" />
+          <button class="btn xs ghost icon" aria-label="Close activity" @click="open = false">
+            <Icon name="x" :size="11" />
           </button>
         </header>
-        <div class="dock-list">
+
+        <div v-if="!count" class="dock-empty">
+          <Icon name="activity" :size="18" />
+          <span>Nothing running.</span>
+          <span class="muted small">Long operations appear here with their progress.</span>
+        </div>
+
+        <div v-else class="dock-list">
           <div v-for="t in shown" :key="t.taskId" class="dock-item">
             <div class="dock-item-head">
               <Icon :name="taskIcon(t.kind)" :size="12" />
@@ -78,12 +88,20 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
           <div v-if="hidden > 0" class="tiny muted dock-more">+{{ hidden }} more…</div>
         </div>
       </div>
-      <button v-else class="dock-pill" @click="collapsed = false">
-        <span v-if="active.length" class="spinner" />
-        <Icon v-else name="check" :size="12" />
-        {{ active.length ? `${active.length} running` : "Activity" }}
-      </button>
     </Transition>
+
+    <button
+      class="dock-fab"
+      :class="{ busy: active.length > 0 }"
+      :aria-expanded="open"
+      aria-controls="activity-panel"
+      :aria-label="active.length ? `Activity: ${active.length} running` : 'Activity'"
+      @click="toggle"
+    >
+      <Icon name="activity" :size="16" />
+      <span v-if="active.length" class="dock-badge">{{ active.length }}</span>
+      <span v-else-if="finished.length" class="dock-dot" />
+    </button>
   </div>
 </template>
 
@@ -94,7 +112,9 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
   bottom: 1rem;
   z-index: 800;
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.55rem;
   pointer-events: none;
 }
 .dock-card {
@@ -114,13 +134,7 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
   gap: 0.45rem;
   padding: 0 0.15rem 0.45rem;
 }
-.dock-head .btn.icon svg {
-  transform: rotate(90deg);
-}
 .dock-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
   font-size: 0.78rem;
   font-weight: 650;
   color: var(--text-dim);
@@ -128,6 +142,19 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
 .dock-count {
   flex: 1;
   color: var(--muted);
+}
+.dock-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.3rem 0.8rem 1.1rem;
+  color: var(--text-dim);
+  text-align: center;
+}
+.dock-empty svg {
+  color: var(--muted);
+  margin-bottom: 0.2rem;
 }
 .dock-list {
   display: flex;
@@ -159,40 +186,55 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
 .dock-more {
   padding: 0.1rem 0.3rem 0.25rem;
 }
-.dock-pill {
+.dock-fab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.75rem;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   background: var(--panel-2);
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  color: var(--text-dim);
-  font-size: 0.78rem;
-  font-weight: 550;
-  cursor: pointer;
+  color: var(--muted);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.dock-pill:hover {
+.dock-fab:hover,
+.dock-fab[aria-expanded="true"] {
   background: var(--panel-3);
   color: var(--text);
 }
-.pulse {
+.dock-fab.busy {
+  color: var(--primary);
+  border-color: rgba(232, 163, 61, 0.4);
+}
+.dock-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dock-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 0 0 0 0 rgba(232, 163, 61, 0.5);
-  animation: pulse 1.6s ease-out infinite;
-}
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 6px rgba(232, 163, 61, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(232, 163, 61, 0);
-  }
+  background: var(--info);
 }
 .dock-enter-active,
 .dock-leave-active {
