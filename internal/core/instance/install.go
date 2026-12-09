@@ -414,14 +414,50 @@ func loaderArgsFile(serverDir string) string {
 	return best
 }
 
+// valueFlags are the Forge/NeoForge arguments whose value may contain spaces
+// (a path under a directory with one, for example). The file has no quoting,
+// so the value is taken as the rest of the line, or the next line when the
+// flag stands alone.
+var valueFlags = map[string]bool{
+	"-p":            true,
+	"-classpath":    true,
+	"--module-path": true,
+	"--add-opens":   true,
+	"--add-exports": true,
+	"--add-reads":   true,
+}
+
 // readArgsFile splits a Forge/NeoForge args file into command-line arguments.
-// Entries are whitespace-separated and never contain quoted spaces.
+// A line may hold several whitespace-separated arguments, so plain fields are
+// kept except for valueFlags, whose value is rejoined.
 func readArgsFile(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return strings.Fields(string(data)), nil
+	lines := strings.Split(string(data), "\n")
+	var args []string
+	for i := 0; i < len(lines); i++ {
+		fields := strings.Fields(lines[i])
+		for j := 0; j < len(fields); j++ {
+			arg := fields[j]
+			if !valueFlags[arg] {
+				args = append(args, arg)
+				continue
+			}
+			value := strings.Join(fields[j+1:], " ")
+			if value == "" && i+1 < len(lines) {
+				i++
+				value = strings.TrimSpace(lines[i])
+			}
+			args = append(args, arg)
+			if value != "" {
+				args = append(args, value)
+			}
+			break // the rest of the line was consumed as the value
+		}
+	}
+	return args, nil
 }
 
 func runtimeScript(serverDir string) string {

@@ -138,7 +138,7 @@ func TestLoaderArgsFile(t *testing.T) {
 		name = "win_args.txt"
 	}
 	argsPath := filepath.Join(lib, name)
-	content := "--add-opens java.base/java.lang.invoke=ALL-UNNAMED\n-classpath\nlibraries/a.jar;libraries/b.jar\nnet.neoforged.fml.startup.Server\n"
+	content := "--add-opens java.base/java.lang.invoke=ALL-UNNAMED\n-classpath\nlibraries/a.jar;libraries/b.jar\n-p /opt/My Server/libs\n-Dexample.home=/opt/example\nnet.neoforged.fml.startup.Server\n"
 	if err := os.WriteFile(argsPath, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestLoaderArgsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--add-opens", "java.base/java.lang.invoke=ALL-UNNAMED", "-classpath", "libraries/a.jar;libraries/b.jar", "net.neoforged.fml.startup.Server"}
+	want := []string{"--add-opens", "java.base/java.lang.invoke=ALL-UNNAMED", "-classpath", "libraries/a.jar;libraries/b.jar", "-p", "/opt/My Server/libs", "-Dexample.home=/opt/example", "net.neoforged.fml.startup.Server"}
 	if len(args) != len(want) {
 		t.Fatalf("args = %v, want %v", args, want)
 	}
