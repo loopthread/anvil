@@ -6,6 +6,7 @@
 import { reactive } from "vue";
 import { Events } from "@wailsio/runtime";
 import { ProgressService, errorMessage } from "./api";
+import { isWeb, subscribeProgress } from "./web";
 import { toast } from "./toast";
 
 export type TaskPhase = "start" | "progress" | "done" | "error" | "canceled";
@@ -54,10 +55,14 @@ export function useProgress() {
 export function initProgressEvents(): void {
   if (initialized) return;
   initialized = true;
-  Events.On("anvil:progress", (ev) => {
-    const data = ev.data as TaskEvent | null;
+  const apply = (data: TaskEvent | null) => {
     if (data && data.taskId) applyEvent(data);
-  });
+  };
+  if (isWeb) {
+    subscribeProgress((data) => apply(data as TaskEvent));
+  } else {
+    Events.On("anvil:progress", (ev) => apply(ev.data as TaskEvent | null));
+  }
 }
 
 function applyEvent(ev: TaskEvent) {

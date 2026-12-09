@@ -1,14 +1,37 @@
 // Central re-exports of the generated Wails bindings plus small helpers.
-import * as InstanceService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/instanceservice";
-import * as ModpackService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/modpackservice";
-import * as BackupService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/backupservice";
-import * as JavaService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/javaservice";
-import * as ConfigService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/configservice";
-import * as ProgressService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/progressservice";
-import * as SettingsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/settingsservice";
-import * as ModsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/modsservice";
+//
+// In the web UI the binding modules are replaced by an HTTP-backed proxy (see
+// ./web.ts); the exported names and call shapes stay the same.
+import * as wailsInstanceService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/instanceservice";
+import * as wailsModpackService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/modpackservice";
+import * as wailsBackupService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/backupservice";
+import * as wailsJavaService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/javaservice";
+import * as wailsConfigService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/configservice";
+import * as wailsProgressService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/progressservice";
+import * as wailsSettingsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/settingsservice";
+import * as wailsModsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/modsservice";
+import { isWeb, webServices } from "./web";
 
-export { InstanceService, ModpackService, BackupService, JavaService, ConfigService, ProgressService, SettingsService, ModsService };
+export const InstanceService: typeof wailsInstanceService = isWeb
+  ? webServices.InstanceService
+  : wailsInstanceService;
+export const ModpackService: typeof wailsModpackService = isWeb
+  ? webServices.ModpackService
+  : wailsModpackService;
+export const BackupService: typeof wailsBackupService = isWeb
+  ? webServices.BackupService
+  : wailsBackupService;
+export const JavaService: typeof wailsJavaService = isWeb ? webServices.JavaService : wailsJavaService;
+export const ConfigService: typeof wailsConfigService = isWeb
+  ? webServices.ConfigService
+  : wailsConfigService;
+export const ProgressService: typeof wailsProgressService = isWeb
+  ? webServices.ProgressService
+  : wailsProgressService;
+export const SettingsService: typeof wailsSettingsService = isWeb
+  ? webServices.SettingsService
+  : wailsSettingsService;
+export const ModsService: typeof wailsModsService = isWeb ? webServices.ModsService : wailsModsService;
 
 export { LoaderKind } from "../../bindings/github.com/loopthread/anvil/internal/core/instance/models";
 export type {

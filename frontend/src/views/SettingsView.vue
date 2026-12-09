@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { Clipboard } from "@wailsio/runtime";
 import { errorMessage } from "../lib/api";
+import { copyText, isWeb, logout } from "../lib/web";
 import { loadSettings, pickDataDir, saveSettings, setDataDir, useSettings } from "../lib/settings";
 import { loadMCVersions } from "../lib/store";
 import { clearJavaUpdates, startJavaUpdateChecks, stopJavaUpdateChecks } from "../lib/javaUpdates";
@@ -57,7 +57,7 @@ function discard() {
 async function copyDataDir() {
   if (!settings.dataDir) return;
   try {
-    await Clipboard.SetText(settings.dataDir);
+    await copyText(settings.dataDir);
     toast("Data directory copied", "success");
   } catch {
     toast("Could not copy to the clipboard", "error");
@@ -90,6 +90,11 @@ async function applyDataDir() {
   } finally {
     applyingDir.value = false;
   }
+}
+
+async function signOut() {
+  await logout();
+  window.location.reload();
 }
 
 onMounted(() => {
@@ -202,6 +207,19 @@ onMounted(() => {
         <span class="mono">ANVIL_DATA_DIR</span> override this setting. Existing files are not
         moved.
       </p>
+    </section>
+
+    <section v-if="isWeb" class="card card-pad section">
+      <div class="section-head">
+        <span class="section-icon"><Icon name="settings" :size="16" /></span>
+        <div>
+          <h2>Web session</h2>
+          <p class="muted small">You are signed in to this Anvil web UI.</p>
+        </div>
+      </div>
+      <div class="row wrap">
+        <button class="btn sm" @click="signOut">Sign out</button>
+      </div>
     </section>
 
     <div class="actions">
