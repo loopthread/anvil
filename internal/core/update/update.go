@@ -3,8 +3,10 @@
 //
 // Two channels exist: "stable" follows tagged releases (vX.Y.Z), and
 // "unstable" follows the moving `unstable` prerelease that CI rebuilds from
-// every push to main. Installs are hybrid: raw binaries replace themselves
-// after SHA256 verification, while packaged installs (.deb/.rpm, the Windows
+// every push to main. Releases carry manifest.json; the updater takes the
+// version, commit and asset checksums from it and only falls back to tags and
+// SHA256SUMS.txt for releases that predate the manifest. Installs are hybrid:
+// raw binaries replace themselves after SHA256 verification, while packaged installs (.deb/.rpm, the Windows
 // NSIS installer, a macOS .app bundle, Docker) only report that an update is
 // available, because replacing the file would fight the package manager or
 // container image.
@@ -283,7 +285,19 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 	}
 	st.AssetName = asset.Name
 	st.AssetURL = asset.BrowserDownloadURL
-	st.SHA256 = assetDigestSHA256(asset.Digest)
+	if rel.Manifest != nil {
+		// The manifest is authoritative: it names the exact asset and its
+		// checksum. Never fall back to weaker sources when it is present.
+		st.SHA256 = rel.Manifest.assetSHA256(asset.Name)
+		if st.SHA256 == "" {
+			return st, fmt.Errorf("release manifest has no checksum for %s", asset.Name)
+		}
+		if size := rel.Manifest.assetSize(asset.Name); size > 0 && asset.Size > 0 && size != asset.Size {
+			return st, fmt.Errorf("release manifest size %d does not match asset size %d for %s", size, asset.Size, asset.Name)
+		}
+	} else {
+		st.SHA256 = assetDigestSHA256(asset.Digest)
+	}
 	if st.SHA256 == "" && sums != nil {
 		sum, err := m.fetchChecksum(ctx, sums.BrowserDownloadURL, asset.Name)
 		if err != nil {

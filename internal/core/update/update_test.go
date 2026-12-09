@@ -87,8 +87,8 @@ func TestReleaseVersion(t *testing.T) {
 		{"stable from tag", ghRelease{TagName: "v0.2.0", Name: "v0.2.0"}, "0.2.0"},
 		{"unstable v-title", ghRelease{TagName: "unstable", Name: "v0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
 		{"unstable bare version title", ghRelease{TagName: "unstable", Name: "0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
-		{"unstable notes win over tag-like name", ghRelease{TagName: "unstable", Name: "unstable", Body: "Version: 0.0.0-unstable.20261209.abc1234\n"}, "0.0.0-unstable.20261209.abc1234"},
-		{"unstable legacy title", ghRelease{TagName: "unstable", Name: "Anvil unstable 0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
+		{"unstable ignores notes body", ghRelease{TagName: "unstable", Name: "unstable", Body: "Version: 0.0.0-unstable.20261209.abc1234\n"}, "unstable"},
+		{"unstable ignores legacy title", ghRelease{TagName: "unstable", Name: "Anvil unstable 0.0.0-unstable.20261209.abc1234"}, "unstable"},
 		{"unstable falls back to tag", ghRelease{TagName: "unstable", Name: "unstable"}, "unstable"},
 	}
 	for _, c := range cases {
@@ -114,13 +114,16 @@ func TestParseSHA256SUMS(t *testing.T) {
 
 // fakeGitHub serves release JSON and asset downloads for one release.
 type fakeGitHub struct {
-	srv       *httptest.Server
-	assetName string
-	assetBody []byte
-	digest    string // set to use GitHub's per-asset digest instead of SHA256SUMS
-	hits      atomic.Int32
-	unstable  bool
-	found     bool
+	srv             *httptest.Server
+	assetName       string
+	assetBody       []byte
+	digest          string // set to use GitHub's per-asset digest instead of SHA256SUMS
+	manifestVersion string // serve manifest.json when set
+	manifestSHA     string // defaults to sha256(assetBody)
+	manifestBody    []byte
+	hits            atomic.Int32
+	unstable        bool
+	found           bool
 }
 
 func newFakeGitHub(t *testing.T, f *fakeGitHub) *fakeGitHub {
@@ -156,6 +159,30 @@ func newFakeGitHub(t *testing.T, f *fakeGitHub) *fakeGitHub {
 			})
 			_ = sum
 		}
+		if f.manifestVersion != "" {
+			sha := f.manifestSHA
+			if sha == "" {
+				sum := sha256.Sum256(f.assetBody)
+				sha = hex.EncodeToString(sum[:])
+			}
+			f.manifestBody, _ = json.Marshal(ghManifest{
+				SchemaVersion: 1,
+				App:           "anvil",
+				Version:       f.manifestVersion,
+				Channel:       "stable",
+				Tag:           rel.TagName,
+				Commit:        "abc1234abc1234abc1234abc1234abc1234abcd",
+				Assets: []ghManifestAsset{{
+					Name:   f.assetName,
+					SHA256: sha,
+					Size:   int64(len(f.assetBody)),
+				}},
+			})
+			rel.Assets = append(rel.Assets, ghAsset{
+				Name:               ManifestAssetName,
+				BrowserDownloadURL: f.srv.URL + "/download/" + ManifestAssetName,
+			})
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(rel)
 	}
@@ -170,6 +197,10 @@ func newFakeGitHub(t *testing.T, f *fakeGitHub) *fakeGitHub {
 	mux.HandleFunc("/repos/loopthread/anvil/releases/tags/unstable", release)
 	mux.HandleFunc("/download/", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/download/")
+		if name == ManifestAssetName {
+			_, _ = w.Write(f.manifestBody)
+			return
+		}
 		if name == "SHA256SUMS.txt" {
 			sum := sha256.Sum256(f.assetBody)
 			fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), f.assetName)
@@ -289,6 +320,31 @@ func TestCheckUnstable(t *testing.T) {
 	}
 	if st.LatestCommit == "" {
 		t.Error("LatestCommit should come from target_commitish")
+	}
+}
+
+func TestCheckPrefersManifest(t *testing.T) {
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
+	manifestSHA := strings.Repeat("a", 64)
+	f := newFakeGitHub(t, &fakeGitHub{
+		assetName:       asset,
+		assetBody:       body,
+		manifestVersion: "0.3.0",
+		manifestSHA:     manifestSHA,
+	})
+	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.apiBase = f.srv.URL
+
+	st, err := m.Check(context.Background(), ChannelStable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.LatestVersion != "0.3.0" {
+		t.Errorf("LatestVersion = %q, want manifest version 0.3.0", st.LatestVersion)
+	}
+	if st.SHA256 != manifestSHA {
+		t.Errorf("SHA256 = %q, want manifest checksum %q", st.SHA256, manifestSHA)
 	}
 }
 

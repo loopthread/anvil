@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -32,9 +31,55 @@ type ghRelease struct {
 	PublishedAt     time.Time `json:"published_at"`
 	Assets          []ghAsset `json:"assets"`
 
-	// Version and Commit are normalised from the fields above.
-	Version string
-	Commit  string
+	// Version and Commit are normalised from the manifest (preferred) or
+	// the fields above.
+	Version  string
+	Commit   string
+	Manifest *ghManifest
+}
+
+// ManifestAssetName is the machine-readable release manifest attached by the
+// shared loopthread/.github publish workflow.
+const ManifestAssetName = "manifest.json"
+
+// ghManifest is the release manifest: the authoritative version, commit and
+// asset checksums for a release. Updaters must not parse release titles or
+// tags when a manifest is present.
+type ghManifest struct {
+	SchemaVersion int               `json:"schemaVersion"`
+	App           string            `json:"app"`
+	Version       string            `json:"version"`
+	Channel       string            `json:"channel"`
+	Tag           string            `json:"tag"`
+	Commit        string            `json:"commit"`
+	PublishedAt   time.Time         `json:"publishedAt"`
+	Assets        []ghManifestAsset `json:"assets"`
+}
+
+type ghManifestAsset struct {
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// assetSHA256 returns the manifest checksum for name ("" when absent).
+func (m *ghManifest) assetSHA256(name string) string {
+	for _, a := range m.Assets {
+		if a.Name == name {
+			return strings.ToLower(strings.TrimSpace(a.SHA256))
+		}
+	}
+	return ""
+}
+
+// assetSize returns the manifest size for name (0 when absent).
+func (m *ghManifest) assetSize(name string) int64 {
+	for _, a := range m.Assets {
+		if a.Name == name {
+			return a.Size
+		}
+	}
+	return 0
 }
 
 // fetchRelease loads the channel's current release: the latest stable
@@ -68,30 +113,71 @@ func (m *Manager) fetchRelease(ctx context.Context, channel string) (ghRelease, 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
 		return ghRelease{}, err
 	}
-	rel.Version = releaseVersion(channel, rel)
 	if isHexCommit(rel.TargetCommitish) {
 		rel.Commit = strings.ToLower(strings.TrimSpace(rel.TargetCommitish))
+	}
+	// The manifest is authoritative when present. Older releases predate it,
+	// so fall back to the tag/title and SHA256SUMS.txt for those.
+	for i := range rel.Assets {
+		if rel.Assets[i].Name != ManifestAssetName {
+			continue
+		}
+		manifest, err := m.fetchManifest(ctx, rel.Assets[i].BrowserDownloadURL)
+		if err != nil {
+			return ghRelease{}, fmt.Errorf("read release manifest: %w", err)
+		}
+		rel.Manifest = manifest
+		if v := strings.TrimSpace(strings.TrimPrefix(manifest.Version, "v")); v != "" {
+			rel.Version = v
+		}
+		if commit := strings.TrimSpace(manifest.Commit); commit != "" {
+			if !isHexCommit(commit) {
+				return ghRelease{}, fmt.Errorf("release manifest has invalid commit %q", commit)
+			}
+			rel.Commit = strings.ToLower(commit)
+		}
+		break
+	}
+	if rel.Version == "" {
+		rel.Version = releaseVersion(channel, rel)
 	}
 	return rel, nil
 }
 
-var versionLineRE = regexp.MustCompile(`(?m)^Version:\s*(\S+)`)
+// fetchManifest downloads and validates a release's manifest.json.
+func (m *Manager) fetchManifest(ctx context.Context, url string) (*ghManifest, error) {
+	req, err := httpx.NewRequest(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := httpx.API.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	var manifest ghManifest
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&manifest); err != nil {
+		return nil, err
+	}
+	if manifest.SchemaVersion != 1 {
+		return nil, fmt.Errorf("unsupported manifest schema %d", manifest.SchemaVersion)
+	}
+	if strings.TrimSpace(manifest.Version) == "" {
+		return nil, fmt.Errorf("manifest has no version")
+	}
+	return &manifest, nil
+}
 
 // releaseVersion derives the stamped build version of a release. Stable
-// releases carry it in the tag (v0.2.0). CI names every release
-// "v<version>" and repeats the unstable version on a `Version:` line in
-// the notes, which is authoritative when present; the old
-// "Anvil unstable <version>" title format is still recognised.
+// releases carry it in the tag (v0.2.0). The moving `unstable` prerelease is
+// titled with the stamped version identifier, so the title is authoritative;
+// its tag alone ("unstable") says nothing about the build.
 func releaseVersion(channel string, rel ghRelease) string {
 	if channel == ChannelUnstable {
-		if match := versionLineRE.FindStringSubmatch(rel.Body); match != nil {
-			return strings.TrimPrefix(match[1], "v")
-		}
-		name := strings.TrimSpace(rel.Name)
-		if rest := strings.TrimSpace(strings.TrimPrefix(name, "Anvil unstable")); rest != "" && rest != name {
-			return strings.TrimPrefix(rest, "v")
-		}
-		if looksLikeVersion(name) {
+		if name := strings.TrimSpace(rel.Name); looksLikeVersion(name) {
 			return strings.TrimPrefix(name, "v")
 		}
 	}
