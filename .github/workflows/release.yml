@@ -424,7 +424,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Anvil ${{ steps.version.outputs.version }}
+          name: v${{ steps.version.outputs.version }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: dist-release/*

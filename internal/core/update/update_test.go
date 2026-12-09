@@ -78,6 +78,30 @@ func TestUpdateAvailable(t *testing.T) {
 	}
 }
 
+func TestReleaseVersion(t *testing.T) {
+	cases := []struct {
+		name string
+		rel  ghRelease
+		want string
+	}{
+		{"stable from tag", ghRelease{TagName: "v0.2.0", Name: "v0.2.0"}, "0.2.0"},
+		{"unstable v-title", ghRelease{TagName: "unstable", Name: "v0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
+		{"unstable bare version title", ghRelease{TagName: "unstable", Name: "0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
+		{"unstable notes win over tag-like name", ghRelease{TagName: "unstable", Name: "unstable", Body: "Version: 0.0.0-unstable.20261209.abc1234\n"}, "0.0.0-unstable.20261209.abc1234"},
+		{"unstable legacy title", ghRelease{TagName: "unstable", Name: "Anvil unstable 0.0.0-unstable.20261209.abc1234"}, "0.0.0-unstable.20261209.abc1234"},
+		{"unstable falls back to tag", ghRelease{TagName: "unstable", Name: "unstable"}, "unstable"},
+	}
+	for _, c := range cases {
+		channel := ChannelStable
+		if c.rel.TagName == "unstable" {
+			channel = ChannelUnstable
+		}
+		if got := releaseVersion(channel, c.rel); got != c.want {
+			t.Errorf("%s: releaseVersion = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestParseSHA256SUMS(t *testing.T) {
 	body := "abc123  anvil-server-linux-amd64.tar.gz\nDEF456  anvil-desktop-linux-amd64.tar.gz\n"
 	if got := ParseSHA256SUMS(body, "anvil-server-linux-amd64.tar.gz"); got != "abc123" {
@@ -108,7 +132,8 @@ func newFakeGitHub(t *testing.T, f *fakeGitHub) *fakeGitHub {
 		var rel ghRelease
 		if f.unstable {
 			rel = ghRelease{
-				TagName: "unstable", Name: "Anvil unstable 0.0.0-unstable.20261209.abc1234",
+				TagName: "unstable", Name: "v0.0.0-unstable.20261209.abc1234",
+				Body:    "Built from main at abc1234abc1234abc1234abc1234abc1234abcd.\n\nVersion: 0.0.0-unstable.20261209.abc1234\nCommit: abc1234abc1234abc1234abc1234abc1234abcd\n",
 				HTMLURL: "https://example.invalid/unstable", Prerelease: true,
 				TargetCommitish: "abc1234abc1234abc1234abc1234abc1234abcd",
 			}

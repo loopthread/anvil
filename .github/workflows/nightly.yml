@@ -193,5 +193,5 @@ jobs:
           gh release create unstable dist-release/* \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Anvil unstable $VERSION" \
+            --title "v$VERSION" \
             --notes-file "$RUNNER_TEMP/notes.txt"

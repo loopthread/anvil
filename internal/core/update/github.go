@@ -78,19 +78,34 @@ func (m *Manager) fetchRelease(ctx context.Context, channel string) (ghRelease, 
 var versionLineRE = regexp.MustCompile(`(?m)^Version:\s*(\S+)`)
 
 // releaseVersion derives the stamped build version of a release. Stable
-// releases carry it in the tag (v0.2.0); the unstable release is titled
-// "Anvil unstable <version>" by CI and repeats it on a Version: line.
+// releases carry it in the tag (v0.2.0). CI names every release
+// "v<version>" and repeats the unstable version on a `Version:` line in
+// the notes, which is authoritative when present; the old
+// "Anvil unstable <version>" title format is still recognised.
 func releaseVersion(channel string, rel ghRelease) string {
 	if channel == ChannelUnstable {
-		if v := strings.TrimSpace(strings.TrimPrefix(rel.Name, "Anvil unstable")); v != "" && v != rel.Name {
-			return strings.TrimPrefix(v, "v")
-		}
 		if match := versionLineRE.FindStringSubmatch(rel.Body); match != nil {
 			return strings.TrimPrefix(match[1], "v")
 		}
-		return strings.TrimPrefix(rel.TagName, "v")
+		name := strings.TrimSpace(rel.Name)
+		if rest := strings.TrimSpace(strings.TrimPrefix(name, "Anvil unstable")); rest != "" && rest != name {
+			return strings.TrimPrefix(rest, "v")
+		}
+		if looksLikeVersion(name) {
+			return strings.TrimPrefix(name, "v")
+		}
 	}
 	return strings.TrimPrefix(rel.TagName, "v")
+}
+
+// looksLikeVersion reports whether s (with an optional leading "v") starts
+// with a digit and contains a dot, i.e. plausibly is a stamped version.
+func looksLikeVersion(s string) bool {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "v")
+	if s == "" || s[0] < '0' || s[0] > '9' {
+		return false
+	}
+	return strings.Contains(s, ".")
 }
 
 func isHexCommit(s string) bool {
