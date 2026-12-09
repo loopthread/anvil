@@ -33,6 +33,33 @@ func makeJar(t *testing.T, name string, entries map[string]string) string {
 	return path
 }
 
+func TestHashCacheIsBounded(t *testing.T) {
+	old := maxHashCacheEntries
+	maxHashCacheEntries = 2
+	defer func() {
+		maxHashCacheEntries = old
+		hashMu.Lock()
+		hashCache = map[string]cachedHash{}
+		hashMu.Unlock()
+	}()
+	dir := t.TempDir()
+	for i := 0; i < 5; i++ {
+		path := filepath.Join(dir, string(rune('a'+i))+".jar")
+		if err := os.WriteFile(path, []byte("jar"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Hashes(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hashMu.Lock()
+	n := len(hashCache)
+	hashMu.Unlock()
+	if n > maxHashCacheEntries {
+		t.Fatalf("hash cache has %d entries, want at most %d", n, maxHashCacheEntries)
+	}
+}
+
 func TestInspectFabric(t *testing.T) {
 	jar := makeJar(t, "example-1.2.3.jar", map[string]string{
 		"fabric.mod.json": `{

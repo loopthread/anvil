@@ -17,6 +17,10 @@ type cachedHash struct {
 	sha512  string
 }
 
+// maxHashCacheEntries bounds the cache: a long-lived GUI hashes mods from many
+// instances, and entries for deleted files are never reused.
+var maxHashCacheEntries = 4096
+
 var (
 	hashMu    sync.Mutex
 	hashCache = map[string]cachedHash{}
@@ -50,6 +54,10 @@ func Hashes(path string) (sha1sum, sha512sum string, err error) {
 	sha512sum = hex.EncodeToString(h512.Sum(nil))
 
 	hashMu.Lock()
+	if _, exists := hashCache[path]; !exists && len(hashCache) >= maxHashCacheEntries {
+		// Cheap eviction: the cache is only an optimisation.
+		hashCache = map[string]cachedHash{}
+	}
 	hashCache[path] = cachedHash{size: fi.Size(), modTime: fi.ModTime(), sha1: sha1sum, sha512: sha512sum}
 	hashMu.Unlock()
 	return sha1sum, sha512sum, nil
