@@ -18,6 +18,8 @@ type Settings struct {
 	DefaultLoader    string
 	DefaultMCVersion string
 	CheckJavaUpdates bool
+	CheckAppUpdates  bool
+	UpdateChannel    string // "stable" or "unstable" (see core/update)
 }
 
 var loaders = []string{"vanilla", "fabric", "quilt", "forge", "neoforge"}
@@ -29,6 +31,8 @@ func Defaults() Settings {
 		DefaultMemoryMB:  2048,
 		DefaultLoader:    "vanilla",
 		CheckJavaUpdates: true,
+		CheckAppUpdates:  true,
+		UpdateChannel:    "stable",
 	}
 }
 
@@ -53,6 +57,12 @@ func (s Settings) Normalize() Settings {
 		s.DefaultLoader = "vanilla"
 	}
 	s.DefaultMCVersion = strings.TrimSpace(s.DefaultMCVersion)
+	switch strings.ToLower(strings.TrimSpace(s.UpdateChannel)) {
+	case "unstable":
+		s.UpdateChannel = "unstable"
+	default:
+		s.UpdateChannel = "stable"
+	}
 	return s
 }
 
@@ -96,6 +106,17 @@ func Load(path string) (Settings, error) {
 			case "false":
 				s.CheckJavaUpdates = false
 			}
+		case "check_app_updates":
+			switch raw {
+			case "true":
+				s.CheckAppUpdates = true
+			case "false":
+				s.CheckAppUpdates = false
+			}
+		case "update_channel":
+			if v, ok := parseString(raw); ok {
+				s.UpdateChannel = v
+			}
 		}
 	}
 	return s.Normalize(), nil
@@ -111,6 +132,8 @@ func (s Settings) Save(path string) error {
 	fmt.Fprintf(&b, "default_loader = %s\n", quote(s.DefaultLoader))
 	fmt.Fprintf(&b, "default_mc_version = %s\n", quote(s.DefaultMCVersion))
 	fmt.Fprintf(&b, "check_java_updates = %t\n", s.CheckJavaUpdates)
+	fmt.Fprintf(&b, "check_app_updates = %t\n", s.CheckAppUpdates)
+	fmt.Fprintf(&b, "update_channel = %s\n", quote(s.UpdateChannel))
 	return fsutil.WriteFileAtomic(path, []byte(b.String()), 0o644)
 }
 

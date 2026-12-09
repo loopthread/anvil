@@ -10,6 +10,7 @@ import * as wailsConfigService from "../../bindings/github.com/loopthread/anvil/
 import * as wailsProgressService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/progressservice";
 import * as wailsSettingsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/settingsservice";
 import * as wailsModsService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/modsservice";
+import * as wailsUpdateService from "../../bindings/github.com/loopthread/anvil/internal/gui/services/updateservice";
 import { isWeb, webServices } from "./web";
 
 export const InstanceService: typeof wailsInstanceService = isWeb
@@ -32,6 +33,7 @@ export const SettingsService: typeof wailsSettingsService = isWeb
   ? webServices.SettingsService
   : wailsSettingsService;
 export const ModsService: typeof wailsModsService = isWeb ? webServices.ModsService : wailsModsService;
+export const UpdateService: typeof wailsUpdateService = isWeb ? webServices.UpdateService : wailsUpdateService;
 
 export { LoaderKind } from "../../bindings/github.com/loopthread/anvil/internal/core/instance/models";
 export type {
@@ -53,6 +55,7 @@ export type {
 } from "../../bindings/github.com/loopthread/anvil/internal/core/modpack/models";
 export type { Runtime as JavaRuntime, UpdateInfo as JavaUpdateInfo } from "../../bindings/github.com/loopthread/anvil/internal/core/java/models";
 export type { Settings as AnvilSettings } from "../../bindings/github.com/loopthread/anvil/internal/core/settings/models";
+export type { Status as AppUpdateStatus } from "../../bindings/github.com/loopthread/anvil/internal/core/update/models";
 export type { Entry as ModEntry } from "../../bindings/github.com/loopthread/anvil/internal/core/mods/models";
 export type {
   ImportSummary,

@@ -1,0 +1,369 @@
+package update
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/progress"
+)
+
+func TestCompareSemver(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"0.2.0", "0.1.0", 1},
+		{"0.1.0", "0.2.0", -1},
+		{"0.1.0", "0.1.0", 0},
+		{"0.1.0", "0.1.0-dev", 1},
+		{"0.1.0-dev", "0.1.0", -1},
+		{"0.2.0-rc1", "0.2.0", -1},
+		{"0.2.0-rc1", "0.2.0-rc2", -1},
+		{"1.0.0-alpha", "1.0.0-alpha.1", -1},
+		{"1.0.0-alpha.1", "1.0.0-alpha.beta", -1},
+		{"1.0.0-beta", "1.0.0-beta.2", -1},
+		{"1.0.0-beta.2", "1.0.0-beta.11", -1},
+		{"1.0.0-rc.1", "1.0.0", -1},
+		{"0.0.0-unstable.20261209.abc1234", "0.0.0-unstable.20261208.abc1234", 1},
+		{"0.2.0+build5", "0.2.0", 0},
+		{"v0.2.0", "0.2.0", 0},
+	}
+	for _, c := range cases {
+		if got := compareSemver(c.a, c.b); got != c.want {
+			t.Errorf("compareSemver(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestUpdateAvailable(t *testing.T) {
+	if !updateAvailable(ChannelStable, "0.1.0", "", "0.2.0", "") {
+		t.Error("stable: newer should be available")
+	}
+	if updateAvailable(ChannelStable, "0.2.0", "", "0.2.0", "") {
+		t.Error("stable: equal should not be available")
+	}
+	if updateAvailable(ChannelStable, "0.2.0", "", "0.1.9", "") {
+		t.Error("stable: older should not be available")
+	}
+	if updateAvailable(ChannelStable, "0.1.0", "", "", "") {
+		t.Error("stable: empty latest should not be available")
+	}
+	// Unstable compares identity, not ordering.
+	if !updateAvailable(ChannelUnstable, "0.0.0-unstable.20261208.aaa", "", "0.0.0-unstable.20261209.bbb", "") {
+		t.Error("unstable: different version should be available")
+	}
+	if !updateAvailable(ChannelUnstable, "0.0.0-unstable.x", "aaa", "0.0.0-unstable.x", "bbb") {
+		t.Error("unstable: different commit should be available")
+	}
+	if updateAvailable(ChannelUnstable, "0.0.0-unstable.x", "aaa", "0.0.0-unstable.x", "aaa") {
+		t.Error("unstable: same version and commit should not be available")
+	}
+}
+
+func TestParseSHA256SUMS(t *testing.T) {
+	body := "abc123  anvil-server-linux-amd64.tar.gz\nDEF456  anvil-desktop-linux-amd64.tar.gz\n"
+	if got := ParseSHA256SUMS(body, "anvil-server-linux-amd64.tar.gz"); got != "abc123" {
+		t.Errorf("got %q, want abc123", got)
+	}
+	if got := ParseSHA256SUMS(body, "anvil-desktop-windows-amd64.zip"); got != "" {
+		t.Errorf("missing asset: got %q, want empty", got)
+	}
+}
+
+// fakeGitHub serves release JSON and asset downloads for one release.
+type fakeGitHub struct {
+	srv       *httptest.Server
+	assetName string
+	assetBody []byte
+	digest    string // set to use GitHub's per-asset digest instead of SHA256SUMS
+	hits      atomic.Int32
+	unstable  bool
+	found     bool
+}
+
+func newFakeGitHub(t *testing.T, f *fakeGitHub) *fakeGitHub {
+	t.Helper()
+	f.found = true
+	mux := http.NewServeMux()
+	release := func(w http.ResponseWriter, r *http.Request) {
+		f.hits.Add(1)
+		var rel ghRelease
+		if f.unstable {
+			rel = ghRelease{
+				TagName: "unstable", Name: "Anvil unstable 0.0.0-unstable.20261209.abc1234",
+				HTMLURL: "https://example.invalid/unstable", Prerelease: true,
+				TargetCommitish: "abc1234abc1234abc1234abc1234abc1234abcd",
+			}
+		} else {
+			rel = ghRelease{
+				TagName: "v0.2.0", Name: "Anvil 0.2.0",
+				HTMLURL: "https://example.invalid/v0.2.0",
+			}
+		}
+		rel.Assets = append(rel.Assets, ghAsset{
+			Name:               f.assetName,
+			BrowserDownloadURL: f.srv.URL + "/download/" + f.assetName,
+			Digest:             f.digest,
+		})
+		if f.digest == "" {
+			sum := sha256.Sum256(f.assetBody)
+			rel.Assets = append(rel.Assets, ghAsset{
+				Name:               "SHA256SUMS.txt",
+				BrowserDownloadURL: f.srv.URL + "/download/SHA256SUMS.txt",
+			})
+			_ = sum
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(rel)
+	}
+	if f.unstable {
+		// The stable endpoint must not be used for the unstable channel.
+		mux.HandleFunc("/repos/loopthread/anvil/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		})
+	} else {
+		mux.HandleFunc("/repos/loopthread/anvil/releases/latest", release)
+	}
+	mux.HandleFunc("/repos/loopthread/anvil/releases/tags/unstable", release)
+	mux.HandleFunc("/download/", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/download/")
+		if name == "SHA256SUMS.txt" {
+			sum := sha256.Sum256(f.assetBody)
+			fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), f.assetName)
+			return
+		}
+		_, _ = w.Write(f.assetBody)
+	})
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func testManager(t *testing.T, version, commit, exe string) *Manager {
+	t.Helper()
+	paths := config.Paths{Cache: t.TempDir()}
+	m := NewManager(paths, progress.NewManager(events.New()), version, commit)
+	m.Kind = KindDesktop // pin it: the build-tag default flips under -tags server
+	m.dockerProbe = func() bool { return false }
+	m.packagedProbe = func(string) string { return "" }
+	if exe != "" {
+		m.exeFn = func() (string, error) { return exe, nil }
+	}
+	return m
+}
+
+func makeArchive(t *testing.T, goos, binName string, content []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if goos == "windows" {
+		zw := zip.NewWriter(&buf)
+		w, err := zw.Create(binName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	if err := tw.WriteHeader(&tar.Header{Name: binName, Mode: 0o755, Size: int64(len(content))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestCheckStable(t *testing.T) {
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))})
+	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.apiBase = f.srv.URL
+
+	st, err := m.Check(context.Background(), ChannelStable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Available || st.LatestVersion != "0.2.0" {
+		t.Errorf("Available=%v Latest=%q, want true/0.2.0", st.Available, st.LatestVersion)
+	}
+	sum := sha256.Sum256(f.assetBody)
+	if st.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Errorf("SHA256 = %q, want from SHA256SUMS.txt", st.SHA256)
+	}
+	if !st.SelfInstall {
+		t.Errorf("SelfInstall = false (%s %s)", st.Method, st.Reason)
+	}
+
+	// Second check within the TTL comes from cache: no new API hit.
+	st2, err := m.Check(context.Background(), ChannelStable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st2.Available || f.hits.Load() != 1 {
+		t.Errorf("cache: Available=%v hits=%d, want true/1", st2.Available, f.hits.Load())
+	}
+	// Forced check hits the API again.
+	if _, err := m.Check(context.Background(), ChannelStable, true); err != nil {
+		t.Fatal(err)
+	}
+	if f.hits.Load() != 2 {
+		t.Errorf("forced: hits=%d, want 2", f.hits.Load())
+	}
+}
+
+func TestCheckUnstable(t *testing.T) {
+	asset := AssetName(KindServer, runtime.GOOS, runtime.GOARCH)
+	f := newFakeGitHub(t, &fakeGitHub{
+		unstable: true, assetName: asset,
+		assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindServer, runtime.GOOS), []byte("x")),
+	})
+	m := testManager(t, "0.0.0-unstable.20261208.zzz9999", "", filepath.Join(t.TempDir(), "anvil-server"))
+	m.Kind = KindServer
+	m.apiBase = f.srv.URL
+
+	st, err := m.Check(context.Background(), ChannelUnstable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Available {
+		t.Error("unstable: newer build should be available")
+	}
+	if st.LatestVersion != "0.0.0-unstable.20261209.abc1234" {
+		t.Errorf("LatestVersion = %q", st.LatestVersion)
+	}
+	if st.LatestCommit == "" {
+		t.Error("LatestCommit should come from target_commitish")
+	}
+}
+
+func TestCheckNoUnstableRelease(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.apiBase = srv.URL
+	if _, err := m.Check(context.Background(), ChannelUnstable, false); !errors.Is(err, ErrNoRelease) {
+		t.Errorf("err = %v, want ErrNoRelease", err)
+	}
+}
+
+func TestApplySelfInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("self-replace tested on unix; windows path is compile-checked")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "anvil")
+	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	newBin := []byte("new-binary-content")
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), newBin)
+	sum := sha256.Sum256(body)
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(sum[:])})
+
+	m := testManager(t, "0.1.0", "", exe)
+	m.apiBase = f.srv.URL
+
+	st, err := m.Apply(context.Background(), ChannelStable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Available {
+		t.Fatal("update should be available")
+	}
+	got, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(newBin) {
+		t.Errorf("binary after apply = %q, want %q", got, newBin)
+	}
+	if info, err := os.Stat(exe); err != nil || info.Mode()&0o100 == 0 {
+		t.Errorf("replaced binary not executable: %v", err)
+	}
+}
+
+func TestApplyRefusesPackaged(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "anvil")
+	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new"))})
+
+	m := testManager(t, "0.1.0", "", exe)
+	m.apiBase = f.srv.URL
+	m.packagedProbe = func(string) string { return "an OS package (.deb/.rpm)" }
+
+	st, err := m.Apply(context.Background(), ChannelStable)
+	if !errors.Is(err, ErrNotSelfInstall) {
+		t.Fatalf("err = %v, want ErrNotSelfInstall (status %+v)", err, st)
+	}
+	if st.SelfInstall || st.Method != "package" || st.LatestURL == "" {
+		t.Errorf("status = %+v", st)
+	}
+	got, _ := os.ReadFile(exe)
+	if string(got) != "old-binary" {
+		t.Errorf("packaged binary was touched: %q", got)
+	}
+}
+
+func TestApplyChecksumMismatch(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows swap path is compile-checked only")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "anvil")
+	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
+	bad := sha256.Sum256([]byte("something else"))
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(bad[:])})
+
+	m := testManager(t, "0.1.0", "", exe)
+	m.apiBase = f.srv.URL
+
+	if _, err := m.Apply(context.Background(), ChannelStable); err == nil {
+		t.Fatal("checksum mismatch should fail")
+	}
+	got, _ := os.ReadFile(exe)
+	if string(got) != "old-binary" {
+		t.Errorf("binary replaced despite checksum mismatch: %q", got)
+	}
+}

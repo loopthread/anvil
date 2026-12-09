@@ -10,4 +10,10 @@ export interface Settings {
     "DefaultLoader": string;
     "DefaultMCVersion": string;
     "CheckJavaUpdates": boolean;
+    "CheckAppUpdates": boolean;
+
+    /**
+     * "stable" or "unstable" (see core/update)
+     */
+    "UpdateChannel": string;
 }

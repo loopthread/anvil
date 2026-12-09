@@ -17,6 +17,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/serverproc"
 	"github.com/loopthread/anvil/internal/core/settings"
 	"github.com/loopthread/anvil/internal/core/store"
+	"github.com/loopthread/anvil/internal/core/update"
 )
 
 var (
@@ -26,12 +27,20 @@ var (
 	Events   *events.Bus
 	Progress *progress.Manager
 	Settings settings.Settings
-	Java     *java.Manager
-	Proc     *serverproc.Manager
-	Inst     *instance.Manager
-	Modpack  *modpack.Manager
-	Mods     *mods.Manager
-	Backup   *backup.Manager
+
+	// AppVersion/AppCommit identify the running build for self-update. The
+	// entrypoints set them from the release-stamped values before Init;
+	// tests that skip that get dev-build defaults.
+	AppVersion = "0.1.0-dev"
+	AppCommit  string
+
+	Update  *update.Manager
+	Java    *java.Manager
+	Proc    *serverproc.Manager
+	Inst    *instance.Manager
+	Modpack *modpack.Manager
+	Mods    *mods.Manager
+	Backup  *backup.Manager
 
 	// schedulerCancel stops the backup scheduler of a previous Init, so
 	// re-initialising (tests, embedded use) cannot run two schedulers.
@@ -81,6 +90,7 @@ func Init(dataDir string) error {
 	Events = ev
 	prog := progress.NewManager(ev)
 	Progress = prog
+	Update = update.NewManager(paths, prog, AppVersion, AppCommit)
 	jm := java.NewManager(paths, prog)
 	Java = jm
 	pm := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)

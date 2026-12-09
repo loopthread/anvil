@@ -19,6 +19,7 @@
 | Server control | stdin/stdout pipes + RCON + on-disk process registry |
 | Modpacks | Modrinth |
 | Web UI | Browser frontend over HTTP, SSE progress and a single login token (no multi-user accounts) |
+| Self-update | GitHub Releases: `stable` follows tags, opt-in `unstable` is rebuilt from every push to main; raw binaries self-replace after SHA256 verification, packaged installs (.deb/.rpm, NSIS, .app, Docker) notify only |
 | Data directory | `--data-dir`, `ANVIL_DATA_DIR`, a saved GUI override (`location.toml`), or the OS user data dir |
 | License | MIT |
 
@@ -94,7 +95,14 @@ restore and crash-report viewer, log search and persisted logs, dashboard,
 multi-process registry, config file browser and `server.properties` editor.
 
 ### M4 — Release polish (in progress)
-- App self-update: not started. Java update checking is implemented
+- App self-update: implemented (`internal/core/update`). Checks GitHub
+  Releases on GUI/web startup (24h-throttled, opt-out in Settings) and via
+  `anvil update [--check] [--channel stable|unstable]`. The `unstable`
+  channel tracks the moving prerelease that `.github/workflows/nightly.yml`
+  rebuilds from every push to main (version `0.0.0-unstable.<date>.<sha>`,
+  commit stamped at build time). Raw binaries verify SHA256SUMS/the asset
+  digest and replace themselves; packaged and Docker installs only get a
+  release-page link. Java update checking is implemented
   (`java.Manager.CheckUpdates`, surfaced in Settings); loader updates are not.
 - Packaging/release pipeline (`.github/workflows/release.yml`, builds via
   `scripts/release.sh`): pushing a `vX.Y.Z` tag builds server binaries
@@ -103,9 +111,12 @@ multi-process registry, config file browser and `server.properties` editor.
   installer and a macOS .app/.dmg (native runners), publishes a multi-arch
   Docker image to GHCR and creates a GitHub Release with SHA256SUMS.txt.
   `workflow_dispatch` with a version input is a publish-nothing dry run.
-  Artifacts are unsigned (no signing certificates configured); app
-  self-update is still not started. Linux AppImage/AUR packaging tasks
-  exist but are not wired into the release workflow.
+  Artifacts are unsigned (no signing certificates configured); integrity
+  rests on TLS to GitHub plus the per-release SHA256SUMS.txt the updater
+  verifies. Pushes to main additionally publish the `unstable` prerelease
+  (`.github/workflows/nightly.yml`, raw archives only). Linux
+  AppImage/AUR packaging tasks exist but are not wired into the release
+  workflow.
 - Docker image for headless server mode: `build/docker/Dockerfile.server`
   builds the frontend in a Node stage and embeds it in the `server,web`
   binary; `task build:docker` / `task run:docker`.
@@ -140,9 +151,8 @@ multi-process registry, config file browser and `server.properties` editor.
 
 ## Open decisions
 
-1. Auto-update mechanism: self-update the binary or defer to OS package managers?
-2. Telemetry/crash reporting: opt-in, or none? (currently none)
-3. Offline/air-gapped support: import a download cache instead of fetching.
+1. Telemetry/crash reporting: opt-in, or none? (currently none)
+2. Offline/air-gapped support: import a download cache instead of fetching.
 
 ## Testing
 

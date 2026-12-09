@@ -20,6 +20,8 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/base-debian12
 ARG CGO_ENABLED=0
 # Application version stamped into the binary (no leading "v").
 ARG VERSION=0.1.0-dev
+# Source commit stamped alongside it (for self-update); empty when unstamped.
+ARG COMMIT=
 
 # Frontend stage: the Vue app is embedded into the Go binary.
 FROM ${NODE_IMAGE} AS frontend
@@ -34,6 +36,7 @@ RUN pnpm build
 FROM ${GO_IMAGE} AS builder
 ARG CGO_ENABLED
 ARG VERSION
+ARG COMMIT
 
 WORKDIR /app
 
@@ -53,7 +56,7 @@ RUN go mod download
 # with the web UI embedded.
 COPY . .
 COPY --from=frontend /app/frontend/dist ./frontend/dist
-RUN CGO_ENABLED=${CGO_ENABLED} go build -tags server,web -trimpath -buildvcs=false -ldflags="-s -w -X github.com/loopthread/anvil/internal/cli.Version=${VERSION}" -o anvil .
+RUN CGO_ENABLED=${CGO_ENABLED} go build -tags server,web -trimpath -buildvcs=false -ldflags="-s -w -X github.com/loopthread/anvil/internal/cli.Version=${VERSION} -X github.com/loopthread/anvil/internal/cli.Commit=${COMMIT}" -o anvil .
 
 # Runtime stage - minimal image
 FROM ${RUNTIME_IMAGE}

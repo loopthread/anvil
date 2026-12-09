@@ -207,6 +207,9 @@ fi
 if [ -n "${VERSION}" ]; then
     LDFLAGS="$LDFLAGS -X github.com/loopthread/anvil/internal/cli.Version=${VERSION}"
 fi
+if [ -n "${COMMIT}" ]; then
+    LDFLAGS="$LDFLAGS -X github.com/loopthread/anvil/internal/cli.Commit=${COMMIT}"
+fi
 
 TAGS="production"
 if [ -n "$EXTRA_TAGS" ]; then

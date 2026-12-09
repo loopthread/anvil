@@ -1,0 +1,88 @@
+// Anvil self-update state: the startup check (backend-throttled to once a
+// day, silent on dev builds and when disabled in Settings) plus manual
+// check/install actions from Settings.
+import { reactive } from "vue";
+import { UpdateService, errorMessage } from "./api";
+import type { AppUpdateStatus } from "./api";
+import { toast } from "./toast";
+
+interface AppUpdatesState {
+  status: AppUpdateStatus | null;
+  checking: boolean;
+  applying: boolean;
+  error: string;
+  dismissedFor: string; // LatestVersion the banner was dismissed for
+}
+
+const state = reactive<AppUpdatesState>({
+  status: null,
+  checking: false,
+  applying: false,
+  error: "",
+  dismissedFor: "",
+});
+let inflight: Promise<void> | null = null;
+
+export function useAppUpdates() {
+  return state;
+}
+
+/** Refresh the update status. Concurrent calls share one request. */
+export function checkAppUpdates(force = false): Promise<void> {
+  if (inflight) return inflight;
+  state.checking = true;
+  inflight = (async () => {
+    try {
+      state.status = force ? await UpdateService.CheckNow() : await UpdateService.Check();
+      state.error = "";
+    } catch (e) {
+      // Offline or GitHub trouble: keep the previous status.
+      state.error = errorMessage(e);
+      if (force) toast(errorMessage(e), "error");
+    } finally {
+      state.checking = false;
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+/** Install the available update in place; the user restarts Anvil after. */
+export async function applyAppUpdate(): Promise<void> {
+  if (state.applying) return;
+  state.applying = true;
+  try {
+    state.status = await UpdateService.Apply();
+    toast("Anvil updated. Restart Anvil to use the new version.", "success", 8000);
+  } catch (e) {
+    const msg = errorMessage(e);
+    // Packaged installs cannot self-install; send the user to the release.
+    if (msg.includes("package manager") || msg.includes("container image")) {
+      openReleasePage();
+    } else {
+      toast(msg, "error");
+    }
+  } finally {
+    state.applying = false;
+  }
+}
+
+export function openReleasePage(): void {
+  const url = state.status?.LatestURL;
+  if (url) window.open(url, "_blank", "noopener");
+}
+
+/** Drop known status (used when automatic checks are turned off). */
+export function clearAppUpdates(): void {
+  state.status = null;
+  state.error = "";
+}
+
+export function dismissAppUpdate(): void {
+  state.dismissedFor = state.status?.LatestVersion ?? "";
+}
+
+export function appUpdateBannerVisible(): boolean {
+  const s = state.status;
+  return !!s?.Available && s.LatestVersion !== state.dismissedFor;
+}

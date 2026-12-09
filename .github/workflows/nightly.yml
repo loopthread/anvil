@@ -1,0 +1,197 @@
+# Unstable channel for Anvil self-update.
+#
+# Every push to main rebuilds the server and desktop binaries (the raw
+# archives only — no .deb/.rpm/NSIS/.dmg) and republishes them to the moving
+# `unstable` prerelease. Clients opted into the unstable channel
+# (Settings → Update channel, `anvil update --channel unstable`) track it via
+# GET /repos/{owner}/{repo}/releases/tags/unstable; see internal/core/update.
+#
+# The stamped version is 0.0.0-unstable.<yyyymmdd>.<short-sha>, unique per
+# push, and the full commit is stamped alongside it. Publishing deletes and
+# recreates the release (with --cleanup-tag) so the `unstable` tag always
+# points at the newest main commit; clients tolerate the brief 404 window.
+name: Nightly
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Determine version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          V="0.0.0-unstable.$(date -u +%Y%m%d).${GITHUB_SHA::7}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version: $V (commit $GITHUB_SHA)"
+
+  server:
+    name: Server binaries
+    needs: [version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Build server binaries (all targets)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+        run: ./scripts/release.sh server
+      - name: Smoke test host binary
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: ./scripts/release.sh smoke
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-nightly
+          path: dist-release/anvil-server-*
+          if-no-files-found: error
+
+  desktop-cross:
+    name: Desktop binaries (Docker cross-compile)
+    needs: [version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build wails-cross image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: build/docker
+          file: build/docker/Dockerfile.cross
+          load: true
+          tags: wails-cross
+          cache-from: type=gha,scope=wails-cross
+          cache-to: type=gha,mode=max,scope=wails-cross
+      - name: Cross-compile desktop binaries
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          CROSS_IMAGE: wails-cross
+          # linux/arm64 needs an arm64 Docker host; built by the next job.
+          DESKTOP_TARGETS: "linux/amd64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
+        run: ./scripts/release.sh desktop
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-nightly
+          path: dist-release/anvil-desktop-*
+          if-no-files-found: error
+
+  desktop-linux-arm64:
+    name: Desktop linux/arm64 (native ARM)
+    needs: [version]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build wails-cross image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: build/docker
+          file: build/docker/Dockerfile.cross
+          load: true
+          tags: wails-cross
+          cache-from: type=gha,scope=wails-cross-arm64
+          cache-to: type=gha,mode=max,scope=wails-cross-arm64
+      - name: Cross-compile linux/arm64 desktop binary
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          CROSS_IMAGE: wails-cross
+          DESKTOP_TARGETS: "linux/arm64"
+        run: ./scripts/release.sh desktop
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-arm64-nightly
+          path: dist-release/anvil-desktop-linux-arm64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish unstable prerelease
+    needs: [version, server, desktop-cross, desktop-linux-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-nightly"
+          path: dist-release
+          merge-multiple: true
+      - name: Generate checksums
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: ./scripts/release.sh checksums
+      - name: Publish unstable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          gh release delete unstable --cleanup-tag --yes || true
+          printf 'Built from main at %s.\n\nVersion: %s\nCommit: %s\n' \
+            "$GITHUB_SHA" "$VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.txt"
+          gh release create unstable dist-release/* \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Anvil unstable $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.txt"

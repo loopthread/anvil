@@ -6,11 +6,19 @@ import { loadSettings, pickDataDir, saveSettings, setDataDir, useSettings } from
 import { loadMCVersions } from "../lib/store";
 import { clearJavaUpdates, startJavaUpdateChecks, stopJavaUpdateChecks } from "../lib/javaUpdates";
 import { toast } from "../lib/toast";
+import {
+  applyAppUpdate,
+  checkAppUpdates,
+  clearAppUpdates,
+  openReleasePage,
+  useAppUpdates,
+} from "../lib/appUpdates";
 import Icon from "../components/Icon.vue";
 import MCVersionSelect from "../components/MCVersionSelect.vue";
 import PathPicker from "../components/PathPicker.vue";
 
 const settings = useSettings();
+const appUpdates = useAppUpdates();
 const form = reactive({ ...settings.values });
 const saving = ref(false);
 const dirDraft = ref("");
@@ -44,6 +52,11 @@ async function save() {
     } else {
       stopJavaUpdateChecks();
       clearJavaUpdates();
+    }
+    if (saved.CheckAppUpdates) {
+      void checkAppUpdates(true);
+    } else {
+      clearAppUpdates();
     }
   } catch (e) {
     toast(errorMessage(e), "error");
@@ -111,6 +124,7 @@ async function signOut() {
 onMounted(() => {
   void load();
   loadMCVersions();
+  void checkAppUpdates();
 });
 </script>
 
@@ -152,13 +166,63 @@ onMounted(() => {
         <span class="section-icon"><Icon name="refresh" :size="16" /></span>
         <div>
           <h2>Updates</h2>
-          <p class="muted small">Anvil checks Temurin for newer Java patch releases.</p>
+          <p class="muted small">Anvil checks Temurin for newer Java patch releases and GitHub for newer Anvil builds.</p>
         </div>
       </div>
       <label class="check-row">
         <input v-model="form.CheckJavaUpdates" type="checkbox" />
         <span>Check for Java runtime updates automatically</span>
       </label>
+      <label class="check-row">
+        <input v-model="form.CheckAppUpdates" type="checkbox" />
+        <span>Check for Anvil updates on startup (at most once a day)</span>
+      </label>
+      <div class="grid">
+        <label class="field">
+          <span>Anvil update channel</span>
+          <select v-model="form.UpdateChannel">
+            <option value="stable">Stable — tagged releases</option>
+            <option value="unstable">Unstable — built from every push to main</option>
+          </select>
+        </label>
+      </div>
+      <div class="row wrap">
+        <button class="btn sm" :disabled="appUpdates.checking" @click="checkAppUpdates(true)">
+          <span v-if="appUpdates.checking" class="spinner" />
+          <Icon v-else name="refresh" :size="12" />
+          Check now
+        </button>
+        <template v-if="appUpdates.status?.Available">
+          <button
+            v-if="appUpdates.status.SelfInstall"
+            class="btn sm primary"
+            :disabled="appUpdates.applying"
+            @click="applyAppUpdate"
+          >
+            <span v-if="appUpdates.applying" class="spinner" />
+            <Icon v-else name="download" :size="12" />
+            Install Anvil {{ appUpdates.status.LatestVersion }}
+          </button>
+          <button v-else class="btn sm primary" @click="openReleasePage">
+            <Icon name="download" :size="12" />
+            Download Anvil {{ appUpdates.status.LatestVersion }}
+          </button>
+        </template>
+      </div>
+      <p v-if="appUpdates.status" class="tiny muted">
+        Current: <span class="mono">{{ appUpdates.status.CurrentVersion }}</span>
+        <template v-if="appUpdates.status.LatestVersion">
+          · Latest on {{ appUpdates.status.Channel }}:
+          <span class="mono">{{ appUpdates.status.LatestVersion }}</span>
+        </template>
+        <template v-if="appUpdates.status.Available && !appUpdates.status.SelfInstall">
+          · {{ appUpdates.status.Reason }}
+        </template>
+        <template v-if="appUpdates.status.DevBuild">
+          · Dev build: automatic checks are paused; Check now still works.
+        </template>
+      </p>
+      <p v-if="appUpdates.error" class="tiny muted">Last check failed: {{ appUpdates.error }}</p>
     </section>
 
     <section class="card card-pad section">

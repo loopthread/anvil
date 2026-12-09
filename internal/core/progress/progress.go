@@ -36,6 +36,7 @@ const (
 	KindModpackImport  Kind = "modpack-import"
 	KindBackupCreate   Kind = "backup-create"
 	KindBackupRestore  Kind = "backup-restore"
+	KindAppUpdate      Kind = "app-update"
 )
 
 // Phase is the lifecycle state of a task event.

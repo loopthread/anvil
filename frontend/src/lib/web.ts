@@ -63,6 +63,7 @@ export const webServices: Record<string, any> = {
   ProgressService: service("ProgressService"),
   SettingsService: service("SettingsService"),
   ModsService: service("ModsService"),
+  UpdateService: service("UpdateService"),
   FileService: service("FileService"),
 };
 

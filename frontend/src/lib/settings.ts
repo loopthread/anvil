@@ -10,6 +10,8 @@ export function settingsDefaults(): AnvilSettings {
     DefaultLoader: "vanilla",
     DefaultMCVersion: "",
     CheckJavaUpdates: true,
+    CheckAppUpdates: true,
+    UpdateChannel: "stable",
   };
 }
 

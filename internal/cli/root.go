@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/loopthread/anvil/internal/cli/commands"
@@ -16,6 +17,28 @@ import (
 // Version is the application version printed by `anvil version`. Release
 // builds stamp it via -ldflags "-X github.com/loopthread/anvil/internal/cli.Version=<tag>".
 var Version = "0.1.0-dev"
+
+// Commit is the source commit the binary was built from, stamped at release
+// time via -ldflags "-X github.com/loopthread/anvil/internal/cli.Commit=<sha>"
+// (scripts/release.sh). It must stay a plain string var: a computed
+// initializer would run at startup and overwrite the ldflags stamp.
+var Commit string
+
+// EffectiveCommit returns the stamped commit, falling back to the VCS
+// revision embedded in local builds (release builds use -buildvcs=false).
+func EffectiveCommit() string {
+	if Commit != "" {
+		return Commit
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				return s.Value
+			}
+		}
+	}
+	return ""
+}
 
 var rootCmd = &cobra.Command{
 	Use:     "anvil",
@@ -29,6 +52,7 @@ var rootCmd = &cobra.Command{
 func init() {
 	rootCmd.PersistentFlags().StringVar(&state.DataDir, "data-dir", "", "Override Anvil data directory")
 	rootCmd.AddCommand(versionCmd)
+	rootCmd.AddCommand(commands.UpdateCmd)
 	rootCmd.AddCommand(commands.InstanceCmd)
 	rootCmd.AddCommand(commands.JavaCmd)
 	rootCmd.AddCommand(commands.ModpackCmd)
@@ -48,6 +72,8 @@ func Execute() error {
 	var stopProgress func()
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		// skip init for version/help maybe, but init is cheap
+		state.AppVersion = Version
+		state.AppCommit = EffectiveCommit()
 		if err := state.Init(state.DataDir); err != nil {
 			return err
 		}
@@ -61,10 +87,21 @@ func Execute() error {
 	return err
 }
 
+var versionVerbose bool
+
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version",
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("anvil", rootCmd.Version)
+		if versionVerbose {
+			if c := EffectiveCommit(); c != "" {
+				fmt.Println("commit", c)
+			}
+		}
 	},
+}
+
+func init() {
+	versionCmd.Flags().BoolVar(&versionVerbose, "verbose", false, "Also print the source commit")
 }

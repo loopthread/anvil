@@ -276,7 +276,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
-        run: wails3 task windows:package VERSION=${{ steps.version.outputs.version }}
+        run: wails3 task windows:package VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }}
       - name: Collect artifacts
         shell: bash
         run: |
@@ -332,7 +332,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
-        run: wails3 task darwin:package:dmg VERSION=${{ steps.version.outputs.version }}
+        run: wails3 task darwin:package:dmg VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }}
       - name: Collect artifacts
         run: |
           mkdir -p dist-release
@@ -389,6 +389,7 @@ jobs:
           push: true
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
+            COMMIT=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=docker-server

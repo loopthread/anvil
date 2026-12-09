@@ -25,6 +25,14 @@ import {
   stopJavaUpdateChecks,
 } from "./lib/javaUpdates";
 import { loadSettings, useSettings } from "./lib/settings";
+import {
+  applyAppUpdate,
+  appUpdateBannerVisible,
+  checkAppUpdates,
+  dismissAppUpdate,
+  openReleasePage,
+  useAppUpdates,
+} from "./lib/appUpdates";
 
 type Tab = "dashboard" | "instances" | "modpacks" | "java" | "settings";
 
@@ -33,6 +41,7 @@ const appVersion = import.meta.env.VITE_ANVIL_VERSION || "v0.1.0-dev";
 
 const store = useInstanceStore();
 const settings = useSettings();
+const appUpdates = useAppUpdates();
 const tab = ref<Tab>("dashboard");
 const createRequested = ref(false);
 
@@ -80,6 +89,7 @@ onMounted(async () => {
   initProgressEvents();
   await loadSettings();
   if (settings.values.CheckJavaUpdates) startJavaUpdateChecks();
+  if (settings.values.CheckAppUpdates) void checkAppUpdates();
   await refreshInstances();
   startPolling();
   onFocus = () => {
@@ -142,6 +152,13 @@ onUnmounted(() => {
           >
             {{ javaUpdateCount }}
           </span>
+          <span
+            v-if="t.id === 'settings' && appUpdates.status?.Available"
+            class="nav-count update"
+            :title="`Anvil ${appUpdates.status.LatestVersion} is available`"
+          >
+            !
+          </span>
         </button>
       </nav>
 
@@ -179,6 +196,25 @@ onUnmounted(() => {
           </button>
         </div>
       </header>
+
+      <div v-if="appUpdateBannerVisible()" class="update-banner" role="status">
+        <Icon name="download" :size="14" />
+        <span>
+          Anvil <strong>{{ appUpdates.status?.LatestVersion }}</strong> is available on the
+          {{ appUpdates.status?.Channel }} channel.
+        </span>
+        <button
+          v-if="appUpdates.status?.SelfInstall"
+          class="btn sm primary"
+          :disabled="appUpdates.applying"
+          @click="applyAppUpdate"
+        >
+          <span v-if="appUpdates.applying" class="spinner" />
+          Install update
+        </button>
+        <button v-else class="btn sm" @click="openReleasePage">View release</button>
+        <button class="btn sm ghost" @click="dismissAppUpdate">Dismiss</button>
+      </div>
 
       <div class="view-scroll">
         <DashboardView
@@ -361,6 +397,25 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+}
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 0 1.5rem 0.8rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 163, 61, 0.4);
+  background: rgba(232, 163, 61, 0.1);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+.update-banner .btn {
+  margin-left: auto;
+}
+.update-banner .btn + .btn {
+  margin-left: 0;
 }
 .top-error {
   max-width: 380px;

@@ -9,6 +9,7 @@ import * as ModpackService from "./modpackservice.js";
 import * as ModsService from "./modsservice.js";
 import * as ProgressService from "./progressservice.js";
 import * as SettingsService from "./settingsservice.js";
+import * as UpdateService from "./updateservice.js";
 export {
     BackupService,
     ConfigService,
@@ -17,7 +18,8 @@ export {
     ModpackService,
     ModsService,
     ProgressService,
-    SettingsService
+    SettingsService,
+    UpdateService
 };
 
 export type {

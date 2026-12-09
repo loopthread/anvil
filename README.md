@@ -39,6 +39,12 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
   other's running servers through an on-disk PID registry.
 - **Web UI**: the headless build serves the same interface in a browser with
   token login, a server-side path picker and file uploads.
+- **Self-update**: checks GitHub Releases on startup (at most once a day;
+  opt out in Settings). The stable channel follows tagged releases; the
+  opt-in unstable channel tracks builds from every push to `main`. Raw
+  binaries install in place after SHA256 verification; packaged installs
+  (`.deb`/`.rpm`, Windows installer, macOS `.app`, Docker) link to the
+  release instead.
 - **Cross-platform**: Windows/Linux (amd64), macOS (arm64).
 
 ## Quick start
@@ -62,6 +68,7 @@ anvil gui    # same, explicit
 
 ```
 anvil [--data-dir PATH] version
+anvil update [--check] [--channel stable|unstable]
 anvil gui
 anvil instance list
 anvil instance create --name N --mc V [--loader vanilla|fabric|quilt|forge|neoforge]
@@ -104,8 +111,9 @@ The desktop app mirrors the CLI, organized in five sections:
   instance, then update/sync/export installed packs; import Prism instances or
   server pack zips.
 - **Java** — list, install, update and remove the Temurin JREs Anvil uses.
-- **Settings** — instance defaults, Java update checks, the data directory and
-  the web session (sign out).
+- **Settings** — instance defaults, Java and Anvil update checks (channel
+  picker and manual check/install), the data directory and the web session
+  (sign out).
 
 Long-running operations appear inline where they were started and in the
 activity dock in the bottom-right corner, with a cancel button.
@@ -177,9 +185,13 @@ Windows NSIS installer and a macOS `.app`/`.dmg`, publishes a multi-arch
 Docker image to GHCR (`ghcr.io/loopthread/anvil`), and attaches everything
 plus `SHA256SUMS.txt` to a GitHub Release. A `workflow_dispatch` run with a
 `version` input performs the same builds without publishing (dry run).
+Pushes to `main` also run `.github/workflows/nightly.yml`, which rebuilds
+the raw server/desktop archives and republishes them to the moving
+`unstable` prerelease — the opt-in unstable self-update channel.
 All builds are driven by `scripts/release.sh`, which can also be run
 locally (`scripts/release.sh server|desktop|linux-packages|checksums|smoke`).
-Release artifacts are currently **unsigned**.
+Release artifacts are currently **unsigned**; the updater verifies downloads
+against the release's SHA256 checksums over TLS.
 
 ## Data directory
 

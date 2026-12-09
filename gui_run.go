@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 
+	"github.com/loopthread/anvil/internal/cli"
 	"github.com/loopthread/anvil/internal/core/progress"
 	"github.com/loopthread/anvil/internal/gui/services"
 	"github.com/loopthread/anvil/internal/state"
@@ -27,6 +28,8 @@ func init() {
 }
 
 func runGUI() {
+	state.AppVersion = cli.Version
+	state.AppCommit = cli.EffectiveCommit()
 	if err := state.Init(""); err != nil {
 		log.Fatal(err)
 	}
@@ -42,6 +45,7 @@ func runGUI() {
 			application.NewService(&services.ProgressService{}),
 			application.NewService(&services.SettingsService{}),
 			application.NewService(&services.ModsService{}),
+			application.NewService(&services.UpdateService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

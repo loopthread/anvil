@@ -30,6 +30,8 @@
 # Environment:
 #   VERSION           Version to stamp, without leading "v"
 #                     (default: latest git tag, else 0.1.0-dev).
+#   COMMIT            Source commit to stamp for the self-updater's unstable
+#                     channel (default: HEAD from git when available).
 #   SERVER_TARGETS    Space-separated GOOS/GOARCH list (default: all six
 #                     supported targets).
 #   DESKTOP_TARGETS   Same, for desktop builds.
@@ -73,7 +75,11 @@ if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-
     echo "error: VERSION '$VERSION' is not a semver (expected e.g. 0.2.0 or 0.2.0-rc1)" >&2
     exit 1
 fi
+COMMIT="${COMMIT:-$(git rev-parse HEAD 2>/dev/null || true)}"
 LDFLAGS_VERSION="-X ${MODULE}/internal/cli.Version=${VERSION}"
+if [ -n "$COMMIT" ]; then
+    LDFLAGS_VERSION="${LDFLAGS_VERSION} -X ${MODULE}/internal/cli.Commit=${COMMIT}"
+fi
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -188,7 +194,7 @@ mode_desktop() {
             fi
         fi
         docker run --rm ${platform_args} -v "$(pwd):/app" \
-            -e APP_NAME=anvil -e VERSION="$VERSION" \
+            -e APP_NAME=anvil -e VERSION="$VERSION" -e COMMIT="$COMMIT" \
             "$image" "$os" "$arch"
         # build.sh names output bin/<app>-<goos>-<goarch><ext>
         local built="bin/anvil-${os}-${arch}${ext}"

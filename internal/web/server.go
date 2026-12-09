@@ -115,6 +115,7 @@ func webServices() map[string]any {
 		"ProgressService": &services.ProgressService{},
 		"SettingsService": &services.SettingsService{},
 		"ModsService":     &services.ModsService{},
+		"UpdateService":   &services.UpdateService{},
 		"FileService":     &services.FileService{},
 	}
 }
