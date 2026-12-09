@@ -36,7 +36,8 @@ const (
 	ChannelUnstable = "unstable"
 )
 
-// Build kinds, matching the release asset names anvil-<kind>-<os>-<arch>.*.
+// Build kinds, matching the release asset names
+// anvil-<version>-<kind>-<os>-<arch>.*.
 const (
 	KindDesktop = "desktop"
 	KindServer  = "server"
@@ -269,7 +270,7 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 	st.PublishedAt = rel.PublishedAt
 	st.Available = updateAvailable(channel, st.CurrentVersion, st.CurrentCommit, rel.Version, rel.Commit)
 
-	assetName := AssetName(m.kind(), m.goos, m.goarch)
+	assetName := AssetName(m.kind(), m.goos, m.goarch, rel.Version)
 	var asset *ghAsset
 	var sums *ghAsset
 	for i := range rel.Assets {
@@ -441,13 +442,14 @@ func (m *Manager) downloadDir() string {
 }
 
 // AssetName is the release asset for a build kind and platform, matching
-// scripts/release.sh.
-func AssetName(kind, goos, goarch string) string {
+// scripts/release.sh: anvil-<version>-<kind>-<os>-<arch>.<ext>.
+func AssetName(kind, goos, goarch, version string) string {
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
 	ext := ".tar.gz"
 	if goos == "windows" {
 		ext = ".zip"
 	}
-	return fmt.Sprintf("anvil-%s-%s-%s%s", kind, goos, goarch, ext)
+	return fmt.Sprintf("anvil-%s-%s-%s-%s%s", version, kind, goos, goarch, ext)
 }
 
 // BinaryName is the executable inside the asset archive.
