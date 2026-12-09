@@ -335,8 +335,8 @@ input[type="number"] {
   border-color: rgba(61, 220, 151, 0.25);
 }
 .badge.off {
-  color: var(--muted);
-  background: rgba(126, 135, 158, 0.12);
+  color: #99a2b7;
+  background: rgba(126, 135, 158, 0.1);
   border-color: rgba(126, 135, 158, 0.2);
 }
 .badge.warn {

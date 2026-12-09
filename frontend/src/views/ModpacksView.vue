@@ -254,25 +254,22 @@ async function doExport() {
           <span v-if="results.length" class="tiny muted">{{ results.length }} found</span>
         </div>
         <ul class="results">
-          <li
-            v-for="p in results"
-            :key="p.ID"
-            role="button"
-            tabindex="0"
-            :aria-current="selected?.ID === p.ID ? 'true' : undefined"
-            :class="{ sel: selected?.ID === p.ID }"
-            @click="selectProject(p)"
-            @keydown.enter.prevent="selectProject(p)"
-            @keydown.space.prevent="selectProject(p)"
-          >
-            <div class="spread">
-              <strong class="truncate">{{ p.Name }}</strong>
-              <span class="badge info tiny">{{ p.Provider }}</span>
-            </div>
-            <p v-if="p.Description" class="desc">{{ p.Description }}</p>
-            <span class="tiny muted">
-              <Icon name="download" :size="10" /> {{ formatCount(p.Downloads) }} downloads
-            </span>
+          <li v-for="p in results" :key="p.ID" :class="{ sel: selected?.ID === p.ID }">
+            <button
+              type="button"
+              class="result-item"
+              :aria-current="selected?.ID === p.ID ? 'true' : undefined"
+              @click="selectProject(p)"
+            >
+              <div class="spread">
+                <strong class="truncate">{{ p.Name }}</strong>
+                <span class="badge info tiny">{{ p.Provider }}</span>
+              </div>
+              <p v-if="p.Description" class="desc">{{ p.Description }}</p>
+              <span class="tiny muted">
+                <Icon name="download" :size="10" /> {{ formatCount(p.Downloads) }} downloads
+              </span>
+            </button>
           </li>
           <li v-if="!results.length" class="results-empty muted small">
             {{ searching ? "Searching…" : "Search for a modpack to get started." }}
@@ -479,15 +476,21 @@ async function doExport() {
   padding: 0.55rem 0.6rem;
   border: 1px solid transparent;
   border-radius: 8px;
-  cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
-.results li:hover {
+.results li:hover,
+.results li:has(.result-item:focus-visible) {
   background: var(--panel-2);
 }
 .results li.sel {
   background: var(--panel-2);
   border-color: var(--border-strong);
+}
+.result-item {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
 }
 .desc {
   display: -webkit-box;

@@ -88,24 +88,25 @@ watch(
           <li
             v-for="i in filtered"
             :key="i.ID"
-            role="button"
-            tabindex="0"
-            :aria-current="i.ID === store.selectedId ? 'true' : undefined"
             :class="{ sel: i.ID === store.selectedId }"
-            @click="select(i.ID)"
-            @keydown.enter.prevent="select(i.ID)"
-            @keydown.space.prevent="select(i.ID)"
           >
-            <div class="inst-row">
-              <strong class="truncate">{{ i.Name }}</strong>
-              <StatusBadge :running="isRunning(i.ID)" />
-            </div>
-            <div class="inst-sub">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
-            <div v-if="i.ModpackName || i.ModpackID" class="inst-sub pack-sub">
-              <Icon name="package" :size="10" />
-              {{ i.ModpackName || "Modpack" }}
-              <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
-            </div>
+            <button
+              type="button"
+              class="inst-item"
+              :aria-current="i.ID === store.selectedId ? 'true' : undefined"
+              @click="select(i.ID)"
+            >
+              <div class="inst-row">
+                <strong class="truncate">{{ i.Name }}</strong>
+                <StatusBadge :running="isRunning(i.ID)" />
+              </div>
+              <div class="inst-sub">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
+              <div v-if="i.ModpackName || i.ModpackID" class="inst-sub pack-sub">
+                <Icon name="package" :size="10" />
+                {{ i.ModpackName || "Modpack" }}
+                <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
+              </div>
+            </button>
           </li>
         </ul>
       </aside>
@@ -170,15 +171,21 @@ watch(
   padding: 0.55rem 0.6rem;
   border: 1px solid transparent;
   border-radius: 8px;
-  cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
-.inst-list li:hover {
+.inst-list li:hover,
+.inst-list li:has(.inst-item:focus-visible) {
   background: var(--panel-2);
 }
 .inst-list li.sel {
   background: var(--panel-2);
   border-color: var(--border-strong);
+}
+.inst-item {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
 }
 .inst-row {
   display: flex;
