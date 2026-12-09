@@ -2,7 +2,10 @@
 name: CI
 
 on:
+  # Branch pushes only: tag pushes are covered by release.yml, and the
+  # moving `unstable` tag churned by nightly.yml must not trigger CI.
   push:
+    branches: ["**"]
   pull_request:
 
 permissions:
