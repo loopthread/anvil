@@ -315,3 +315,33 @@ func TestServerFileAccess(t *testing.T) {
 		t.Fatal("writing outside the server directory should fail")
 	}
 }
+
+func TestWriteServerPropertiesKeepsManagedKeys(t *testing.T) {
+	m, serverDir := newManagerFixture(t)
+	original := "motd=Original\nserver-port=25565\nrcon.port=25575\nrcon.password=secret\nenable-rcon=true\nlevel-name=world\n"
+	if err := os.WriteFile(filepath.Join(serverDir, "server.properties"), []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	edited := "motd=edited\nserver-port=1234\nrcon.port=1\nrcon.password=hacked\nenable-rcon=false\nlevel-name=survival\n"
+	if err := m.WriteServerFile("test", "server.properties", edited); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := m.ReadServerProperties("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"server-port":   "25565",
+		"rcon.port":     "25575",
+		"rcon.password": "secret",
+		"enable-rcon":   "true",
+		"motd":          "Test",
+	} {
+		if got, _ := doc.Get(key); got != want {
+			t.Errorf("%s = %q, want the managed value %q", key, got, want)
+		}
+	}
+	if got, _ := doc.Get("level-name"); got != "survival" {
+		t.Errorf("level-name = %q, want the unmanaged edit to survive", got)
+	}
+}
