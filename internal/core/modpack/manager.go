@@ -102,16 +102,16 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	defer func() { task.End(err) }()
 	ctx = task.Ctx(ctx)
 	in, err = m.InstanceMgr.CreateWith(ctx, instance.CreateRequest{
-		Name:              name,
-		MCVersion:         v.MCVersion,
-		Loader:            loader,
-		LoaderVersion:     v.LoaderVer,
-		Port:              port,
-		MemoryMB:          memory,
-		SkipServerInstall: true,
-		ModpackID:         projectID,
-		ModpackVersion:    v.ID,
-		ModpackName:       packName,
+		Name:               name,
+		MCVersion:          v.MCVersion,
+		Loader:             loader,
+		LoaderVersion:      v.LoaderVer,
+		Port:               port,
+		MemoryMB:           memory,
+		SkipServerInstall:  true,
+		ModpackID:          projectID,
+		ModpackVersion:     v.ID,
+		ModpackName:        packName,
 		ModpackVersionName: versionName,
 	}, task)
 	if err != nil {
@@ -289,7 +289,21 @@ func (m *Manager) Sync(ctx context.Context, instanceID string) (err error) {
 func installMods(serverDir string, install func() error) error {
 	modsDir := filepath.Join(serverDir, "mods")
 	stash := modsDir + ".old"
-	_ = os.RemoveAll(stash)
+	// A previous run may have crashed after moving the mods away but before
+	// restoring or deleting them. Put them back when the current dir is
+	// empty instead of discarding the only copy.
+	if _, err := os.Stat(stash); err == nil {
+		if dirIsEmpty(modsDir) {
+			if err := os.RemoveAll(modsDir); err != nil {
+				return err
+			}
+			if err := os.Rename(stash, modsDir); err != nil {
+				return err
+			}
+		} else if err := os.RemoveAll(stash); err != nil {
+			return err
+		}
+	}
 	hadMods := false
 	if _, err := os.Stat(modsDir); err == nil {
 		if err := os.Rename(modsDir, stash); err != nil {
@@ -312,6 +326,12 @@ func installMods(serverDir string, install func() error) error {
 	}
 	_ = os.RemoveAll(stash)
 	return nil
+}
+
+// dirIsEmpty reports whether dir is missing or has no entries.
+func dirIsEmpty(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err != nil || len(entries) == 0
 }
 
 // projectName resolves a project's display name, falling back to its id.

@@ -260,6 +260,27 @@ func TestSyncKeepsModsWhenInstallFails(t *testing.T) {
 	}
 }
 
+func TestInstallModsRecoversStrandedStash(t *testing.T) {
+	serverDir := t.TempDir()
+	stash := filepath.Join(serverDir, "mods.old")
+	if err := os.MkdirAll(stash, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stash, "keep.jar"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a crash: the mods dir was recreated empty, the stash survived.
+	if err := os.MkdirAll(filepath.Join(serverDir, "mods"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := installMods(serverDir, func() error { return errors.New("install failed") }); err == nil {
+		t.Fatal("expected the install error")
+	}
+	if _, err := os.Stat(filepath.Join(serverDir, "mods", "keep.jar")); err != nil {
+		t.Fatalf("stranded mods were lost: %v", err)
+	}
+}
+
 func TestUpdateInstallsNewVersion(t *testing.T) {
 	f := newPackFixture(t)
 	f.writeServerFile(t, "mods/old.jar", "old")
