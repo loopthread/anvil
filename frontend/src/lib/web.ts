@@ -82,7 +82,9 @@ export function subscribeProgress(cb: (data: unknown) => void): () => void {
 
 export async function checkSession(): Promise<boolean> {
   const res = await fetch("/api/session");
-  return res.ok;
+  if (!res.ok) return false;
+  const body = (await res.json()) as { authenticated?: boolean };
+  return body.authenticated === true;
 }
 
 export async function login(token: string): Promise<void> {
@@ -109,7 +111,25 @@ export async function logout(): Promise<void> {
 /** Copy text using the browser clipboard, or the Wails API on the desktop. */
 export async function copyText(text: string): Promise<void> {
   if (isWeb) {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        // The clipboard API needs a secure context; fall through.
+      }
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      document.execCommand("copy");
+    } finally {
+      area.remove();
+    }
     return;
   }
   await Clipboard.SetText(text);

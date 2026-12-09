@@ -123,8 +123,12 @@ func TestLoginAndSession(t *testing.T) {
 	if len(cookies) == 0 || cookies[0].Name != sessionCookie || !cookies[0].HttpOnly {
 		t.Fatalf("expected an HttpOnly session cookie, got %#v", cookies)
 	}
-	if got := get(t, h, "/api/session", func(r *http.Request) { r.AddCookie(cookies[0]) }); got.Code != http.StatusNoContent {
-		t.Fatalf("session status = %d", got.Code)
+	if got := get(t, h, "/api/session", func(r *http.Request) { r.AddCookie(cookies[0]) }); got.Code != http.StatusOK ||
+		!strings.Contains(got.Body.String(), `"authenticated":true`) {
+		t.Fatalf("session response = %d %s", got.Code, got.Body.String())
+	}
+	if got := get(t, h, "/api/session", nil); !strings.Contains(got.Body.String(), `"authenticated":false`) {
+		t.Fatalf("anonymous session response = %s", got.Body.String())
 	}
 }
 
