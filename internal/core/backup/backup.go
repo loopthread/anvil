@@ -16,6 +16,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/events"
 	"github.com/loopthread/anvil/internal/core/instance"
 	"github.com/loopthread/anvil/internal/core/progress"
+	"github.com/loopthread/anvil/internal/core/safepath"
 	"github.com/loopthread/anvil/internal/core/serverproc"
 )
 
@@ -278,12 +279,56 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err e
 			return fmt.Errorf("the server is still running; stop it before restoring a backup")
 		}
 	}
+	// Remove the paths the backup contains first: extracting over the
+	// existing files would leave stale world data from the current server.
+	if err := removeBackedUpPaths(backupPath, serverDir); err != nil {
+		return err
+	}
 	if err := archive.ExtractZip(ctx, backupPath, serverDir, "Restoring backup files", task); err != nil {
 		return err
 	}
 	// The backup may predate a port or RCON change: re-apply the instance's
 	// managed keys so server.properties matches its record again.
 	return instance.WriteServerProperties(serverDir, in)
+}
+
+// removeBackedUpPaths deletes the top-level files and directories contained in
+// a backup archive below root.
+func removeBackedUpPaths(zipPath, root string) error {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+	// Validate every entry before deleting anything, so a malicious archive
+	// cannot remove files first and fail afterwards.
+	seen := map[string]bool{}
+	var tops []string
+	for _, f := range zr.File {
+		name := filepath.ToSlash(f.Name)
+		if name == "" || name == "." {
+			continue
+		}
+		if _, err := safepath.Join(root, name); err != nil {
+			return err
+		}
+		top := strings.SplitN(name, "/", 2)[0]
+		if top == "." || seen[top] {
+			continue
+		}
+		seen[top] = true
+		tops = append(tops, top)
+	}
+	for _, top := range tops {
+		target, err := safepath.Join(root, top)
+		if err != nil {
+			return err
+		}
+		if err := os.RemoveAll(target); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Delete removes a backup file. Only files inside the backups directory can

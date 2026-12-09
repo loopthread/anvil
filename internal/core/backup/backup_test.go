@@ -190,6 +190,34 @@ func TestRestore(t *testing.T) {
 	if string(data) != "world data" {
 		t.Fatalf("level.dat = %q, want the backup content", data)
 	}
+	if _, err := os.Stat(filepath.Join(f.serverDir, "world", "extra.dat")); !os.IsNotExist(err) {
+		t.Fatal("a file created after the backup survived the restore")
+	}
+}
+
+func TestRemoveBackedUpPathsRejectsEscapes(t *testing.T) {
+	zipPath := filepath.Join(t.TempDir(), "evil.zip")
+	f, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create("../outside.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("evil")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeBackedUpPaths(zipPath, t.TempDir()); err == nil {
+		t.Fatal("an entry escaping the root should be rejected")
+	}
 }
 
 func TestListMissingDir(t *testing.T) {
