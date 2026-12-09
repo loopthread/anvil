@@ -37,6 +37,8 @@ modpacks from Modrinth.
   crash report viewer.
 - **Multi-process safe**: the CLI and the GUI can see, attach to and stop each
   other's running servers through an on-disk PID registry.
+- **Web UI**: the headless build serves the same interface in a browser with
+  token login, a server-side path picker and file uploads.
 - **Cross-platform**: Windows/Linux (amd64), macOS (arm64).
 
 ## Quick start
@@ -84,6 +86,7 @@ anvil modpack install PROJECT-ID VERSION-ID [--name N] [--port N] [--memory MB]
 anvil modpack update INSTANCE-ID
 anvil modpack sync INSTANCE-ID
 anvil modpack export INSTANCE-ID [--out PATH]
+anvil web [--addr HOST:PORT] [--token T] [--assets DIR]
 ```
 
 ## GUI
@@ -104,6 +107,21 @@ The desktop app mirrors the CLI, organized in five sections:
 
 Long-running operations appear inline where they were started and in the
 activity dock in the bottom-right corner, with a cancel button.
+
+## Web UI
+
+The same interface runs in a browser, served by the headless build:
+
+```sh
+anvil web --addr 127.0.0.1:8080
+```
+
+The login token comes from `--token`, `ANVIL_WEB_TOKEN`, or is generated on
+first run and saved as `web-token` in the data directory; the server prints the
+URL and token at startup, and the browser asks for it on a login page. The
+server binds loopback by default - put it behind a TLS reverse proxy before
+exposing it to a network. `task build:web` builds a single binary with the
+frontend embedded; a plain `-tags server` build serves `frontend/dist` from disk.
 
 ## Build
 
@@ -144,6 +162,7 @@ Defaults to the OS user data directory. Override with `--data-dir` or `ANVIL_DAT
   cache/                # downloads and modpack exports
   run/<id>.json         # live process registry (PID, log path)
   logs/<id>.log         # persisted server console output
+  web-token             # login token for the web UI (generated on first run)
 ```
 
 ## Testing

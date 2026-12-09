@@ -2,8 +2,7 @@
 
 > Minecraft server manager: shared Go core with a Wails v3 desktop GUI and a
 > headless Cobra CLI.
-> Status: M0–M3 and M5 complete; M4 (release polish) in progress; M6 (web UI)
-> planned.
+> Status: M0–M3 and M5–M6 complete; M4 (release polish) in progress.
 > Pre-release: no backwards compatibility is promised until the first release
 > (see AGENTS.md).
 
@@ -19,6 +18,7 @@
 | Java | Eclipse Temurin JREs, one stable runtime slot per major version |
 | Server control | stdin/stdout pipes + RCON + on-disk process registry |
 | Modpacks | Modrinth |
+| Web UI | Browser frontend over HTTP, SSE progress and a single login token (no multi-user accounts) |
 | Data directory | `--data-dir`, `ANVIL_DATA_DIR`, a saved GUI override (`location.toml`), or the OS user data dir |
 | License | MIT |
 
@@ -29,8 +29,9 @@
 - First-class Modrinth modpacks.
 - Cross-platform: Windows/Linux (amd64), macOS (arm64).
 
-Non-goals for now: a multi-tenant hosting control plane, mod development
-tooling, Bedrock servers and OS-level service installation.
+Non-goals for now: a multi-tenant hosting control plane, multi-user web
+accounts, mod development tooling, Bedrock servers and OS-level service
+installation.
 
 ## Architecture
 
@@ -47,8 +48,8 @@ tooling, Bedrock servers and OS-level service installation.
 - `internal/core/safepath` guards every zip/tar entry written by extraction.
 
 Build variants: desktop (default tags, GUI + CLI) and headless
-(`-tags server`, CLI only, no GUI dependencies). The headless build is planned
-to also serve a web UI.
+(`-tags server`, CLI + web server, no GUI dependencies; add `web` to embed the
+frontend in the binary). The headless build can also serve the web UI.
 
 ## Repository layout
 
@@ -63,7 +64,8 @@ anvil/
       backup/ config/ instance/ java/ modpack/ mods/ modmeta/ settings/
       procreg/ providers/ rcon/ safepath/ serverfiles/ serverproc/ store/
     cli/                  # Cobra commands + terminal progress renderer
-    gui/services/         # Wails-bound services
+    gui/services/         # Wails-bound services (dialogs desktop only)
+    web/                  # HTTP bridge for the browser UI
     state/                # global wiring (state.Init)
   frontend/               # Vue 3 + TS + Vite (src/{views,components,lib})
   docs/
@@ -114,26 +116,31 @@ multi-process registry, config file browser and `server.properties` editor.
 - Prism Launcher instance import (desktop GUI only), skipping client-only mods.
 - Server pack zip import with best-effort MC/loader detection.
 
-### M6 — Web UI (planned)
-- Serve a web equivalent of the desktop app from the headless/server build, so
-  an Anvil host can be managed remotely from a browser.
-- Reuse the existing Vue frontend and add an HTTP/WebSocket transport over the
-  GUI service layer instead of the Wails bindings.
-- Authentication, and clear rules for multiple users touching the same
-  instances, before it listens on a network interface.
+### M6 — Web UI (done, single-user)
+- `anvil web` serves the frontend from the headless build; `-tags server,web`
+  embeds it so the binary stays self-contained (the desktop build always embeds
+  it).
+- The Vue app keeps its components and bindings but switches to an HTTP
+  transport (`/api/call`) with SSE progress (`/api/events`) when the server
+  injects `window.__ANVIL_WEB__` into index.html.
+- Token login page; the token comes from `--token` / `ANVIL_WEB_TOKEN` or is
+  generated once into `<data>/web-token`. Loopback is the default listen
+  address.
+- Server-side path picker plus file uploads replace the native dialogs in the
+  browser.
+- Multi-user accounts are explicitly out of scope; WebSocket is unnecessary
+  because events are one-way (SSE reconnects on its own).
 
 ## Open decisions
 
 1. Auto-update mechanism: self-update the binary or defer to OS package managers?
-2. Web UI transport and auth model: HTTP/WebSocket bridge over the services;
-   single-user token vs. accounts and per-instance permissions?
-3. Telemetry/crash reporting: opt-in, or none? (currently none)
-4. Offline/air-gapped support: import a download cache instead of fetching.
+2. Telemetry/crash reporting: opt-in, or none? (currently none)
+3. Offline/air-gapped support: import a download cache instead of fetching.
 
 ## Testing
 
 - Unit and integration tests:
-  `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...`
+  `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
   (the CI scope; the GUI service layer needs Wails' GTK/WebKit libraries, so it
   is excluded).
 - Integration tests use a temp data dir, real SQLite and fake HTTP providers.

@@ -15,8 +15,9 @@ Anvil is under active, fast-paced development and makes **no backwards-compatibi
 - Build headless/server binary: `go build -tags server -o anvil-server .` (or `task build:server`, which writes `bin/anvil-server`)
 - Frontend (from `frontend/`): `pnpm install` then `pnpm build` (`vue-tsc` type-check, then Vite)
 - Dev GUI: `task dev` (Wails; Vite on port 9245, override with `WAILS_VITE_PORT`)
-- Tests: `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...`
-- Vet: `go vet -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...`
+- Tests: `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
+- Vet: `go vet -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
+- Web UI: `anvil web --addr 127.0.0.1:8080` (token from `--token`, `ANVIL_WEB_TOKEN`, or `<data>/web-token`)
 - Generate Wails bindings from the repo root: `wails3 generate bindings -clean=true -ts -i`
 
 Plain `go test ./...` fails on machines without Wails' GTK/WebKit development libraries, because `internal/gui/services` imports Wails. CI (`.github/workflows/ci.yml`) therefore only vets/tests the server-tagged core, CLI, state and headless entrypoint, then builds the headless binary.
@@ -35,11 +36,13 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - `internal/core/progress` publishes structured task events on the event bus; the GUI bridges them to the frontend as `anvil:progress` and the CLI renders them to stderr.
 - `internal/core/modmeta` reads mod jar metadata (Fabric/Quilt/Forge/NeoForge) and hashes; `internal/core/mods` owns each instance's mods directory.
 - Native file/folder dialogs live in `internal/gui/services` (desktop only); the import logic itself is in `internal/core/modpack/import.go`.
+- `internal/web` serves the browser UI (`anvil web`): a JSON RPC bridge over the same GUI services, SSE progress events and token auth. `frontend/src/lib/web.ts` switches the Vue app to that transport when the server injects `window.__ANVIL_WEB__`; keep the web service map in `internal/web/server.go` in sync with `gui_run.go`.
+- Headless builds compile the GUI service layer only because dialogs are stubbed under `-tags server`; the web UI replaces them with `FileService` + `PathPicker` and `/api/upload`.
 
 ## Data and persistence
 
 - Data dir resolves via `--data-dir`, then `ANVIL_DATA_DIR`, then a saved override in `<config>/anvil/location.toml` (written when the GUI changes the data directory), then the OS default.
-- Layout (`config.Paths`): `config.toml`, `anvil.db`, `instances/`, `java/`, `cache/`, `backups/`, `run/` (process registry), `logs/` (persisted server output).
+- Layout (`config.Paths`): `config.toml`, `anvil.db`, `instances/`, `java/`, `cache/`, `backups/`, `run/` (process registry), `logs/` (persisted server output). The generated web login token lives in `web-token`.
 - SQLite uses `modernc.org/sqlite` (pure Go). Schema migrations are in `internal/core/store/store.go`; add backward-compatible columns with `ALTER TABLE ... ADD COLUMN` (errors ignored).
 - Instance config is also written as TOML (`instance.toml`).
 - `WriteServerProperties` merges Anvil-managed keys (`server-port`, RCON settings, `motd`) into an existing `server.properties`; it must never overwrite the whole file.
