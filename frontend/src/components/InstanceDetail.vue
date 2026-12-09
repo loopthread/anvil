@@ -2,7 +2,8 @@
 import { computed, nextTick, ref } from "vue";
 import { InstanceService, LoaderKind, errorMessage } from "../lib/api";
 import type { Instance } from "../lib/api";
-import { formatBytes, formatDuration } from "../lib/format";
+import { formatBytes, formatDate, formatDuration } from "../lib/format";
+import type { MenuItem } from "../lib/menu";
 import {
   INSTANCE_ACTION_LABEL,
   controlInstance,
@@ -18,9 +19,9 @@ import { canNavigate } from "../lib/guards";
 import { toast } from "../lib/toast";
 import StatusBadge from "./StatusBadge.vue";
 import Icon from "./Icon.vue";
+import ActionMenu from "./ActionMenu.vue";
 import ConsolePanel from "./ConsolePanel.vue";
 import PlayersPanel from "./PlayersPanel.vue";
-import RconPanel from "./RconPanel.vue";
 import BackupsPanel from "./BackupsPanel.vue";
 import PropertiesPanel from "./PropertiesPanel.vue";
 import FilesPanel from "./FilesPanel.vue";
@@ -30,31 +31,56 @@ import TaskProgress from "./TaskProgress.vue";
 const props = defineProps<{ instance: Instance }>();
 const store = useInstanceStore();
 
-type Tab = "console" | "mods" | "players" | "rcon" | "backups" | "properties" | "files";
+type Tab = "console" | "mods" | "players" | "backups" | "properties" | "files";
 const tab = ref<Tab>("console");
 const busy = ref("");
+const showDetails = ref(false);
 
 const running = computed(() => isRunning(props.instance.ID));
 const status = computed(() => statusOf(props.instance.ID));
 const stats = computed(() => statsOf(props.instance.ID));
+const modpack = computed(() => props.instance.ModpackName || props.instance.ModpackID);
 
 const baseTabs: { id: Tab; label: string; icon: string }[] = [
   { id: "console", label: "Console", icon: "terminal" },
   { id: "players", label: "Players", icon: "users" },
-  { id: "rcon", label: "RCON", icon: "key" },
-  { id: "backups", label: "Backups", icon: "archive" },
   { id: "properties", label: "Properties", icon: "settings" },
   { id: "files", label: "Files", icon: "folder" },
+  { id: "backups", label: "Backups", icon: "archive" },
 ];
 
 // Mods only make sense for modded instances.
 const tabs = computed(() => {
   const list = [...baseTabs];
   if (props.instance.Loader !== LoaderKind.LoaderVanilla) {
-    list.splice(1, 0, { id: "mods", label: "Mods", icon: "package" });
+    list.splice(2, 0, { id: "mods", label: "Mods", icon: "package" });
   }
   return list;
 });
+
+const menuItems = computed<MenuItem[]>(() => [
+  {
+    label: "Copy instance ID",
+    icon: "copy",
+    onSelect: copyId,
+  },
+  {
+    label: "Delete instance…",
+    icon: "trash",
+    danger: true,
+    disabled: !!busy.value,
+    onSelect: remove,
+  },
+]);
+
+async function copyId() {
+  try {
+    await navigator.clipboard.writeText(props.instance.ID);
+    toast("Instance ID copied", "success");
+  } catch {
+    toast(props.instance.ID, "info");
+  }
+}
 
 async function act(kind: InstanceAction) {
   busy.value = kind;
@@ -129,28 +155,55 @@ function onTabKey(e: KeyboardEvent) {
         <div class="title-row">
           <h2>{{ instance.Name }}</h2>
           <StatusBadge :running="running" />
-          <span class="mono tiny muted id">{{ instance.ID }}</span>
         </div>
-        <div class="chips">
-          <span class="chip"><Icon name="package" :size="11" /> Minecraft {{ instance.MCVersion }}</span>
-          <span class="chip">
+        <div class="meta-line">
+          <span class="meta-item">
+            <Icon name="package" :size="12" /> Minecraft {{ instance.MCVersion }}
+          </span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="meta-item">
             {{ instance.Loader }}
             <template v-if="instance.LoaderVersion"> {{ instance.LoaderVersion }}</template>
           </span>
-          <span class="chip">Port {{ instance.Port }}</span>
-          <span class="chip">RCON {{ instance.RCONPort }}</span>
-          <span class="chip">{{ instance.MemoryMB }} MB</span>
-          <span class="chip mono tiny">{{ instance.JavaID || "auto Java" }}</span>
-          <span
-            v-if="instance.ModpackName || instance.ModpackID"
-            class="chip"
-            :title="instance.ModpackID ? `${instance.ModpackID} @ ${instance.ModpackVersion}` : 'Imported pack'"
-          >
-            <Icon name="archive" :size="11" />
-            {{ instance.ModpackName || "Modpack" }}
-            <template v-if="instance.ModpackVersionName"> {{ instance.ModpackVersionName }}</template>
-          </span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="meta-item">Port {{ instance.Port }}</span>
+          <button class="meta-toggle" :aria-expanded="showDetails" @click="showDetails = !showDetails">
+            <Icon name="chevron" :size="11" class="chev" :class="{ open: showDetails }" />
+            Details
+          </button>
         </div>
+        <dl v-if="showDetails" class="facts">
+          <div>
+            <dt>RCON</dt>
+            <dd>port {{ instance.RCONPort }}</dd>
+          </div>
+          <div>
+            <dt>Memory</dt>
+            <dd>{{ instance.MemoryMB }} MB</dd>
+          </div>
+          <div>
+            <dt>Java</dt>
+            <dd class="mono">{{ instance.JavaID || "auto" }}</dd>
+          </div>
+          <div v-if="modpack">
+            <dt>Modpack</dt>
+            <dd class="truncate" :title="instance.ModpackID || modpack">
+              {{ modpack }}<template v-if="instance.ModpackVersionName"> {{ instance.ModpackVersionName }}</template>
+            </dd>
+          </div>
+          <div>
+            <dt>Backups</dt>
+            <dd>{{ instance.BackupIntervalHours ? `every ${instance.BackupIntervalHours}h` : "off" }}</dd>
+          </div>
+          <div>
+            <dt>Instance ID</dt>
+            <dd class="mono">{{ instance.ID }}</dd>
+          </div>
+          <div>
+            <dt>Created</dt>
+            <dd>{{ formatDate(instance.CreatedAt) }}</dd>
+          </div>
+        </dl>
         <div v-if="running" class="live-row">
           <span class="live"><span class="dot" /> PID {{ status.pid ?? stats.pid ?? "—" }}</span>
           <span>CPU {{ (stats.cpu_percent ?? 0).toFixed(1) }}%</span>
@@ -159,27 +212,24 @@ function onTabKey(e: KeyboardEvent) {
         </div>
       </div>
       <div class="actions">
-        <button class="btn primary sm" :disabled="running || !!busy" @click="act('start')">
+        <button v-if="!running" class="btn primary sm" :disabled="!!busy" @click="act('start')">
           <span v-if="busy === 'start'" class="spinner" />
           <Icon v-else name="play" :size="12" />
           Start
         </button>
-        <button class="btn sm" :disabled="!running || !!busy" @click="act('stop')">
-          <span v-if="busy === 'stop'" class="spinner" />
-          <Icon v-else name="stop" :size="12" />
-          Stop
-        </button>
-        <button class="btn sm" :disabled="!running || !!busy" @click="act('restart')">
-          <span v-if="busy === 'restart'" class="spinner" />
-          <Icon v-else name="restart" :size="12" />
-          Restart
-        </button>
-        <span class="action-sep" />
-        <button class="btn danger sm" :disabled="!!busy" @click="remove">
-          <span v-if="busy === 'delete'" class="spinner" />
-          <Icon v-else name="trash" :size="12" />
-          Delete
-        </button>
+        <template v-else>
+          <button class="btn primary sm" :disabled="!!busy" @click="act('stop')">
+            <span v-if="busy === 'stop'" class="spinner" />
+            <Icon v-else name="stop" :size="12" />
+            Stop
+          </button>
+          <button class="btn sm" :disabled="!!busy" @click="act('restart')">
+            <span v-if="busy === 'restart'" class="spinner" />
+            <Icon v-else name="restart" :size="12" />
+            Restart
+          </button>
+        </template>
+        <ActionMenu :items="menuItems" label="Instance actions" />
       </div>
     </header>
 
@@ -215,7 +265,6 @@ function onTabKey(e: KeyboardEvent) {
       <ConsolePanel v-if="tab === 'console'" :instance-id="instance.ID" />
       <ModsPanel v-else-if="tab === 'mods'" :instance-id="instance.ID" />
       <PlayersPanel v-else-if="tab === 'players'" :instance-id="instance.ID" />
-      <RconPanel v-else-if="tab === 'rcon'" :instance-id="instance.ID" />
       <BackupsPanel v-else-if="tab === 'backups'" :instance-id="instance.ID" />
       <PropertiesPanel v-else-if="tab === 'properties'" :instance-id="instance.ID" />
       <FilesPanel v-else :instance-id="instance.ID" />
@@ -258,36 +307,79 @@ function onTabKey(e: KeyboardEvent) {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.id {
-  color: var(--muted);
-}
 .actions {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   flex-wrap: wrap;
 }
-.action-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 0.15rem;
-  background: var(--border);
-}
-.chips {
+.meta-line {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
 }
-.chip {
+.meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.14rem 0.48rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel);
+  gap: 0.3rem;
   color: var(--text-dim);
+}
+.meta-sep {
+  color: var(--border-strong);
+}
+.meta-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.15rem;
+  padding: 0.1rem 0.35rem;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--muted);
   font-size: 0.72rem;
+}
+.meta-toggle:hover {
+  background: var(--panel-2);
+  color: var(--text-dim);
+}
+.chev {
+  transition: transform 0.15s ease;
+}
+.chev.open {
+  transform: rotate(90deg);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.35rem 0.9rem;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.75rem;
+}
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-dim);
 }
 .live-row {
   display: flex;

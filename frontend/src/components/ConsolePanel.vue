@@ -4,9 +4,11 @@ import { InstanceService, errorMessage } from "../lib/api";
 import { logLevel } from "../lib/format";
 import { isRunning } from "../lib/store";
 import Icon from "./Icon.vue";
+import RconPanel from "./RconPanel.vue";
 
 const props = defineProps<{ instanceId: string }>();
 
+const mode = ref<"logs" | "rcon">("logs");
 const lines = ref<string[]>([]);
 const query = ref("");
 const level = ref<"all" | "info" | "warn" | "error">("all");
@@ -185,58 +187,81 @@ onUnmounted(() => {
 
 <template>
   <div class="console-wrap">
-    <div class="toolbar">
-      <div class="search-box">
-        <Icon name="search" :size="14" />
-        <input v-model="query" placeholder="Filter logs…" aria-label="Filter logs" />
-      </div>
-      <select v-model="level" aria-label="Log level">
-        <option value="all">All levels</option>
-        <option value="info">Info</option>
-        <option value="warn">Warnings</option>
-        <option value="error">Errors</option>
-      </select>
-      <button class="btn xs ghost" @click="paused = !paused">
-        <Icon :name="paused ? 'play' : 'pause'" :size="12" />
-        {{ paused ? "Resume" : "Pause" }}
-      </button>
-      <span v-if="paused" class="badge warn tiny">paused</span>
+    <div class="modes" role="tablist" aria-label="Console mode">
       <button
-        class="btn xs ghost"
-        :class="{ active: autoscroll }"
-        :aria-pressed="autoscroll"
-        @click="autoscroll = !autoscroll"
+        role="tab"
+        :aria-selected="mode === 'logs'"
+        :class="{ active: mode === 'logs' }"
+        @click="mode = 'logs'"
       >
-        Autoscroll
+        <Icon name="terminal" :size="12" /> Logs
       </button>
-      <button class="btn xs ghost" @click="clearView">Clear</button>
-      <span class="tiny muted count">{{ visible.length }} lines</span>
+      <button
+        role="tab"
+        :aria-selected="mode === 'rcon'"
+        :class="{ active: mode === 'rcon' }"
+        @click="mode = 'rcon'"
+      >
+        <Icon name="key" :size="12" /> RCON
+      </button>
     </div>
 
-    <div ref="logEl" class="console" @scroll="onScroll">
-      <div v-if="!visible.length" class="console-empty muted">
-        {{ lines.length ? "No lines match the current filter." : "No output yet." }}
+    <template v-if="mode === 'logs'">
+      <div class="toolbar">
+        <div class="search-box">
+          <Icon name="search" :size="14" />
+          <input v-model="query" placeholder="Filter logs…" aria-label="Filter logs" />
+        </div>
+        <select v-model="level" aria-label="Log level">
+          <option value="all">All levels</option>
+          <option value="info">Info</option>
+          <option value="warn">Warnings</option>
+          <option value="error">Errors</option>
+        </select>
+        <button class="btn xs ghost" @click="paused = !paused">
+          <Icon :name="paused ? 'play' : 'pause'" :size="12" />
+          {{ paused ? "Resume" : "Pause" }}
+        </button>
+        <span v-if="paused" class="badge warn tiny">paused</span>
+        <button
+          class="btn xs ghost"
+          :class="{ active: autoscroll }"
+          :aria-pressed="autoscroll"
+          @click="autoscroll = !autoscroll"
+        >
+          Autoscroll
+        </button>
+        <button class="btn xs ghost" @click="clearView">Clear</button>
+        <span class="tiny muted count">{{ visible.length }} lines</span>
       </div>
-      <div v-for="(l, i) in visible" :key="i" class="log-line" :class="logLevel(l)">{{ l }}</div>
-    </div>
 
-    <form class="cmd-row" @submit.prevent="send">
-      <span class="prompt mono">&gt;</span>
-      <input
-        v-model="command"
-        :disabled="!running"
-        aria-label="Server command"
-        placeholder="Send a server command… (↑/↓ history)"
-        @keydown.up.prevent="historyPrev"
-        @keydown.down.prevent="historyNext"
-      />
-      <button class="btn primary sm" type="submit" :disabled="!running || !command.trim()">
-        <Icon name="send" :size="13" /> Send
-      </button>
-    </form>
+      <div ref="logEl" class="console" @scroll="onScroll">
+        <div v-if="!visible.length" class="console-empty muted">
+          {{ lines.length ? "No lines match the current filter." : "No output yet." }}
+        </div>
+        <div v-for="(l, i) in visible" :key="i" class="log-line" :class="logLevel(l)">{{ l }}</div>
+      </div>
 
-    <div v-if="!running" class="hint">The server is stopped. Start it to send commands.</div>
-    <div v-if="error" class="error-box">{{ error }}</div>
+      <form class="cmd-row" @submit.prevent="send">
+        <span class="prompt mono">&gt;</span>
+        <input
+          v-model="command"
+          :disabled="!running"
+          aria-label="Server command"
+          placeholder="Send a server command… (↑/↓ history)"
+          @keydown.up.prevent="historyPrev"
+          @keydown.down.prevent="historyNext"
+        />
+        <button class="btn primary sm" type="submit" :disabled="!running || !command.trim()">
+          <Icon name="send" :size="13" /> Send
+        </button>
+      </form>
+
+      <div v-if="!running" class="hint">The server is stopped. Start it to send commands.</div>
+      <div v-if="error" class="error-box">{{ error }}</div>
+    </template>
+
+    <RconPanel v-else :instance-id="instanceId" />
   </div>
 </template>
 
@@ -246,6 +271,33 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 0.6rem;
   min-height: 0;
+}
+.modes {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.modes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.7rem;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.modes button:hover {
+  color: var(--text-dim);
+}
+.modes button.active {
+  background: var(--panel-2);
+  color: var(--text);
 }
 .toolbar {
   display: flex;
