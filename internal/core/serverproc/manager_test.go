@@ -118,6 +118,24 @@ func TestStartSendStopLocalProcess(t *testing.T) {
 	}
 }
 
+func TestStartFailureLeavesNoEntry(t *testing.T) {
+	m := NewManager(nil, nil, t.TempDir())
+	err := m.Start(context.Background(), StartSpec{
+		InstanceID: "bad",
+		WorkDir:    t.TempDir(),
+		Command:    []string{filepath.Join(t.TempDir(), "does-not-exist")},
+	})
+	if err == nil {
+		t.Fatal("Start with a missing executable should fail")
+	}
+	if st := m.Status("bad"); st.Running || st.HasExited {
+		t.Fatalf("Status after failed Start = %+v", st)
+	}
+	if logs := m.Logs("bad", 10); len(logs) != 0 {
+		t.Fatalf("Logs after failed Start = %#v", logs)
+	}
+}
+
 func TestStartRotatesLargeLog(t *testing.T) {
 	t.Setenv("ANVIL_SERVER_HELPER", "1")
 	logDir := t.TempDir()

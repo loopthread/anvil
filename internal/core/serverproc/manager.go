@@ -136,6 +136,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		p.exited = true
 		p.mu.Unlock()
 		p.closeLog()
+		delete(m.processes, spec.InstanceID)
 		return err
 	}
 
@@ -156,6 +157,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 			p.exited = true
 			p.mu.Unlock()
 			p.closeLog()
+			delete(m.processes, spec.InstanceID)
 			return fmt.Errorf("register server process: %w", err)
 		}
 	}
