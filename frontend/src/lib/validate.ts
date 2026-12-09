@@ -2,8 +2,10 @@
 
 /** Returns a readable problem with the port, or "" when it is fine. */
 export function validatePort(port: number): string {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return "Port must be between 1 and 65535.";
+  // RCON listens 10 ports above the game port, so the game port must leave
+  // room for it (the backend enforces the same 65525 limit).
+  if (!Number.isInteger(port) || port < 1 || port > 65525) {
+    return "Port must be between 1 and 65525.";
   }
   return "";
 }

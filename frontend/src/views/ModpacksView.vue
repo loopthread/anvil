@@ -282,7 +282,7 @@ async function doExport() {
             </label>
             <label class="field">
               <span>Port</span>
-              <input v-model.number="installPort" type="number" min="1" max="65535" />
+              <input v-model.number="installPort" type="number" min="1" max="65525" />
             </label>
             <label class="field">
               <span>Memory (MB)</span>

@@ -133,7 +133,7 @@ async function submit() {
       <div class="grid">
         <label class="field">
           <span>Server port</span>
-          <input v-model.number="form.port" type="number" min="1" max="65535" />
+          <input v-model.number="form.port" type="number" min="1" max="65525" />
         </label>
         <label class="field">
           <span>Memory (MB)</span>

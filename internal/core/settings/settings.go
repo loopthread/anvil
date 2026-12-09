@@ -34,7 +34,9 @@ func Defaults() Settings {
 
 // Normalize clamps values into usable ranges.
 func (s Settings) Normalize() Settings {
-	if s.DefaultPort < 1 || s.DefaultPort > 65535 {
+	// RCON listens 10 ports above the game port, so the default must leave
+	// room for it (same limit as instance creation).
+	if s.DefaultPort < 1 || s.DefaultPort > 65525 {
 		s.DefaultPort = 25565
 	}
 	if s.DefaultMemoryMB < 512 {
