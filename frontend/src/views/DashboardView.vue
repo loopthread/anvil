@@ -110,28 +110,28 @@ async function act(id: string, kind: InstanceAction) {
         <div v-else class="inst-stats muted">Stopped</div>
         <div class="inst-actions" @click.stop>
           <button
+            v-if="!isRunning(i.ID)"
             class="btn xs primary"
-            :disabled="isRunning(i.ID) || !!busy[i.ID]"
+            :disabled="!!busy[i.ID]"
             @click="act(i.ID, 'start')"
           >
             <span v-if="busy[i.ID] === 'start'" class="spinner" />
             <Icon v-else name="play" :size="11" />
             Start
           </button>
-          <button class="btn xs" :disabled="!isRunning(i.ID) || !!busy[i.ID]" @click="act(i.ID, 'stop')">
+          <button v-else class="btn xs" :disabled="!!busy[i.ID]" @click="act(i.ID, 'stop')">
             <span v-if="busy[i.ID] === 'stop'" class="spinner" />
             <Icon v-else name="stop" :size="11" /> Stop
           </button>
           <button
-            class="btn xs"
+            class="btn xs ghost icon-sm"
             :disabled="!isRunning(i.ID) || !!busy[i.ID]"
+            title="Restart"
+            aria-label="Restart"
             @click="act(i.ID, 'restart')"
           >
             <span v-if="busy[i.ID] === 'restart'" class="spinner" />
-            <Icon v-else name="restart" :size="11" /> Restart
-          </button>
-          <button class="btn xs ghost" @click="emit('open-instance', i.ID)">
-            <Icon name="terminal" :size="11" /> Console
+            <Icon v-else name="restart" :size="12" />
           </button>
         </div>
       </article>
@@ -270,8 +270,14 @@ async function act(id: string, kind: InstanceAction) {
 }
 .inst-actions {
   display: flex;
+  align-items: center;
   gap: 0.3rem;
   flex-wrap: wrap;
   margin-top: 0.25rem;
+}
+.btn.icon-sm {
+  width: 24px;
+  height: 24px;
+  padding: 0;
 }
 </style>

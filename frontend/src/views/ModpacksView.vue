@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { ModpackService, errorMessage } from "../lib/api";
-import type { ModpackProject, ModpackVersion } from "../lib/api";
+import type { Instance, ModpackProject, ModpackVersion } from "../lib/api";
+import type { MenuItem } from "../lib/menu";
 import { formatCount, timeAgo } from "../lib/format";
 import {
   isRunning,
@@ -14,6 +15,7 @@ import { loadSettings, useSettings } from "../lib/settings";
 import { validateServerSettings } from "../lib/validate";
 import StatusBadge from "../components/StatusBadge.vue";
 import Icon from "../components/Icon.vue";
+import ActionMenu from "../components/ActionMenu.vue";
 import Modal from "../components/Modal.vue";
 import TaskProgress from "../components/TaskProgress.vue";
 import ImportModpackModal from "../components/ImportModpackModal.vue";
@@ -163,6 +165,32 @@ async function sync(id: string) {
   } finally {
     delete busy[id];
   }
+}
+
+function packMenu(i: Instance): MenuItem[] {
+  const notLinked = "Imported packs are not linked to a provider";
+  return [
+    {
+      label: busy[i.ID] === "update" ? "Updating…" : "Update modpack",
+      icon: "refresh",
+      title: i.ModpackID ? "" : notLinked,
+      disabled: !!busy[i.ID] || !i.ModpackID,
+      onSelect: () => update(i.ID),
+    },
+    {
+      label: busy[i.ID] === "sync" ? "Syncing…" : "Sync mods",
+      icon: "restart",
+      title: i.ModpackID ? "" : notLinked,
+      disabled: !!busy[i.ID] || !i.ModpackID,
+      onSelect: () => sync(i.ID),
+    },
+    {
+      label: "Export modpack…",
+      icon: "upload",
+      disabled: !!busy[i.ID],
+      onSelect: () => openExport(i.ID, i.Name),
+    },
+  ];
 }
 
 function openExport(id: string, name: string) {
@@ -338,29 +366,7 @@ async function doExport() {
             <button class="btn xs" @click="emit('open-instance', i.ID)">
               <Icon name="chevron" :size="11" /> Open
             </button>
-            <button
-              class="btn xs"
-              :disabled="!!busy[i.ID] || !i.ModpackID"
-              :title="i.ModpackID ? '' : 'Imported packs are not linked to a provider'"
-              @click="update(i.ID)"
-            >
-              <span v-if="busy[i.ID] === 'update'" class="spinner" />
-              <Icon v-else name="refresh" :size="11" />
-              Update
-            </button>
-            <button
-              class="btn xs"
-              :disabled="!!busy[i.ID] || !i.ModpackID"
-              :title="i.ModpackID ? '' : 'Imported packs are not linked to a provider'"
-              @click="sync(i.ID)"
-            >
-              <span v-if="busy[i.ID] === 'sync'" class="spinner" />
-              <Icon v-else name="restart" :size="11" />
-              Sync
-            </button>
-            <button class="btn xs" :disabled="!!busy[i.ID]" @click="openExport(i.ID, i.Name)">
-              <Icon name="upload" :size="11" /> Export
-            </button>
+            <ActionMenu size="xs" :items="packMenu(i)" label="Modpack actions" />
           </div>
           <TaskProgress
             class="mi-progress"

@@ -4,8 +4,13 @@ import type { MenuItem } from "../lib/menu";
 import Icon from "./Icon.vue";
 
 const props = withDefaults(
-  defineProps<{ items: MenuItem[]; label?: string; icon?: string }>(),
-  { label: "More actions", icon: "more" },
+  defineProps<{
+    items: MenuItem[];
+    label?: string;
+    icon?: string;
+    size?: "sm" | "xs";
+  }>(),
+  { label: "More actions", icon: "more", size: "sm" },
 );
 
 const open = ref(false);
@@ -66,13 +71,14 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocPointer))
   <div ref="root" class="menu">
     <button
       ref="trigger"
-      class="btn sm ghost icon menu-trigger"
+      class="btn ghost icon menu-trigger"
+      :class="props.size"
       :aria-label="props.label"
       aria-haspopup="menu"
       :aria-expanded="open"
       @click.stop="toggle"
     >
-      <Icon :name="props.icon" :size="15" />
+      <Icon :name="props.icon" :size="props.size === 'xs' ? 12 : 15" />
     </button>
     <Transition name="menu-pop">
       <div
@@ -89,6 +95,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocPointer))
           role="menuitem"
           class="menu-item"
           :class="{ danger: item.danger }"
+          :title="item.title"
           :disabled="item.disabled"
           @click="pick(item)"
         >
@@ -104,6 +111,11 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocPointer))
 .menu {
   position: relative;
   display: inline-flex;
+}
+.menu-trigger.xs {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
 }
 .menu-trigger[aria-expanded="true"] {
   background: var(--panel-3);
