@@ -1,0 +1,15 @@
+.git
+.github
+.gitignore
+bin
+anvil
+anvil-server
+*.exe
+frontend/node_modules
+frontend/dist
+frontend/.vite
+build/linux/appimage/build
+build/linux/*.desktop
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+docs
+icons

@@ -99,9 +99,9 @@ multi-process registry, config file browser and `server.properties` editor.
 - Packaging: Wails-generated tasks exist for Windows NSIS/MSIX, Linux
   AppImage/deb/rpm/AUR and macOS dmg (`task package`), but there is no release
   pipeline or published artifact yet.
-- Docker image for headless server mode: `build/docker/Dockerfile.server` with
-  `task build:docker` / `task run:docker`; not yet in CI or documented in the
-  README.
+- Docker image for headless server mode: `build/docker/Dockerfile.server`
+  builds the frontend in a Node stage and embeds it in the `server,web`
+  binary; `task build:docker` / `task run:docker`.
 - Documentation and onboarding: README, AGENTS.md and this plan are current.
 - Core test coverage: every core package has tests except `httpx`, including
   `safepath`, `procreg`, `serverproc`, `instance`, `java`, `progress`,

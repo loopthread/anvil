@@ -123,6 +123,18 @@ server binds loopback by default - put it behind a TLS reverse proxy before
 exposing it to a network. `task build:web` builds a single binary with the
 frontend embedded; a plain `-tags server` build serves `frontend/dist` from disk.
 
+### Docker
+
+The server image embeds the web UI, so it runs as a single container:
+
+```sh
+docker build -t anvil -f build/docker/Dockerfile.server .
+docker run -p 8080:8080 -v anvil-data:/data anvil web --addr 0.0.0.0:8080
+```
+
+The token is printed in the container logs (or pass `--token`). The CLI works the
+same way: `docker run --rm -v anvil-data:/data anvil instance list`.
+
 ## Build
 
 Requirements:

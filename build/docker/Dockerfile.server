@@ -1,6 +1,6 @@
-# Anvil headless CLI image
-# Builds the `-tags server` binary (no GUI dependencies) and ships it on a
-# minimal distroless base.
+# Anvil headless image with the web UI.
+# Builds the frontend, embeds it in the `-tags server,web` binary (no GUI
+# dependencies) and ships it on a minimal distroless base.
 #
 # Override build args for CGO or a different base, e.g.:
 #   docker build --build-arg CGO_ENABLED=1 \
@@ -8,12 +8,24 @@
 #                --build-arg RUNTIME_IMAGE=gcr.io/distroless/base-debian12 \
 #                -f build/docker/Dockerfile.server .
 #
-# The data directory is mounted at /data; pass extra CLI arguments after the
-# image name, e.g. `docker run -v anvil-data:/data anvil:latest instance list`.
+# The data directory is mounted at /data. Pass extra CLI arguments after the
+# image name, e.g.:
+#   docker run -v anvil-data:/data anvil:latest instance list
+#   docker run -p 8080:8080 -v anvil-data:/data anvil:latest web --addr 0.0.0.0:8080
 
+ARG NODE_IMAGE=node:24-alpine
 ARG GO_IMAGE=golang:alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12
 ARG CGO_ENABLED=0
+
+# Frontend stage: the Vue app is embedded into the Go binary.
+FROM ${NODE_IMAGE} AS frontend
+WORKDIR /app/frontend
+RUN npm install -g pnpm@12
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm build
 
 # Build stage
 FROM ${GO_IMAGE} AS builder
@@ -29,14 +41,15 @@ RUN if command -v apk >/dev/null 2>&1; then \
         apt-get update && apt-get install -y --no-install-recommends git $([ "$CGO_ENABLED" = "1" ] && echo gcc libc6-dev) && rm -rf /var/lib/apt/lists/*; \
     fi
 
-# Copy source code
-COPY . .
-
-# Download dependencies
+# Cache Go module downloads separately from the source tree.
+COPY go.mod go.sum ./
 RUN go mod download
 
-# Build the headless CLI binary.
-RUN CGO_ENABLED=${CGO_ENABLED} go build -tags server -trimpath -buildvcs=false -ldflags="-s -w" -o anvil .
+# Copy source and the freshly built frontend, then build the headless binary
+# with the web UI embedded.
+COPY . .
+COPY --from=frontend /app/frontend/dist ./frontend/dist
+RUN CGO_ENABLED=${CGO_ENABLED} go build -tags server,web -trimpath -buildvcs=false -ldflags="-s -w" -o anvil .
 
 # Runtime stage - minimal image
 FROM ${RUNTIME_IMAGE}
@@ -44,6 +57,7 @@ FROM ${RUNTIME_IMAGE}
 COPY --from=builder /app/anvil /anvil
 
 ENV ANVIL_DATA_DIR=/data
+VOLUME ["/data"]
 
 ENTRYPOINT ["/anvil"]
 CMD ["--help"]

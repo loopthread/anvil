@@ -18,6 +18,7 @@ Anvil is under active, fast-paced development and makes **no backwards-compatibi
 - Tests: `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
 - Vet: `go vet -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
 - Web UI: `anvil web --addr 127.0.0.1:8080` (token from `--token`, `ANVIL_WEB_TOKEN`, or `<data>/web-token`)
+- Docker image: `docker build -t anvil -f build/docker/Dockerfile.server .` (multi-stage: Node builds the frontend, Go builds `server,web`)
 - Generate Wails bindings from the repo root: `wails3 generate bindings -clean=true -ts -i`
 
 Plain `go test ./...` fails on machines without Wails' GTK/WebKit development libraries, because `internal/gui/services` imports Wails. CI (`.github/workflows/ci.yml`) therefore only vets/tests the server-tagged core, CLI, state and headless entrypoint, then builds the headless binary.
