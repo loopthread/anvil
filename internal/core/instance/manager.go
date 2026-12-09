@@ -22,17 +22,17 @@ import (
 )
 
 type CreateRequest struct {
-	Name              string
-	MCVersion         string
-	Loader            LoaderKind
-	LoaderVersion     string
-	Port              int
-	MemoryMB          int
-	AutoRestart       bool
-	SkipServerInstall bool
-	ModpackID         string
-	ModpackVersion    string
-	ModpackName       string
+	Name               string
+	MCVersion          string
+	Loader             LoaderKind
+	LoaderVersion      string
+	Port               int
+	MemoryMB           int
+	AutoRestart        bool
+	SkipServerInstall  bool
+	ModpackID          string
+	ModpackVersion     string
+	ModpackName        string
 	ModpackVersionName string
 }
 
@@ -117,6 +117,9 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	default:
 		return Instance{}, fmt.Errorf("unsupported loader %q (supported: vanilla, fabric, quilt, forge, neoforge)", req.Loader)
 	}
+	if err := m.checkPortConflict(req.Port, req.Port+10); err != nil {
+		return Instance{}, err
+	}
 
 	task := parent
 	if task == nil {
@@ -174,22 +177,22 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 		return Instance{}, err
 	}
 	in = Instance{
-		ID:             id,
-		Name:           req.Name,
-		MCVersion:      req.MCVersion,
-		Loader:         req.Loader,
-		LoaderVersion:  lv,
-		JavaID:         rt.ID,
-		Port:           req.Port,
-		RCONPort:       req.Port + 10, // RCON conventionally sits 10 above the game port (25565 -> 25575)
-		RCONPassword:   rconPass,
-		MemoryMB:       req.MemoryMB,
-		ModpackID:      req.ModpackID,
-		ModpackVersion: req.ModpackVersion,
-		ModpackName:    req.ModpackName,
+		ID:                 id,
+		Name:               req.Name,
+		MCVersion:          req.MCVersion,
+		Loader:             req.Loader,
+		LoaderVersion:      lv,
+		JavaID:             rt.ID,
+		Port:               req.Port,
+		RCONPort:           req.Port + 10, // RCON conventionally sits 10 above the game port (25565 -> 25575)
+		RCONPassword:       rconPass,
+		MemoryMB:           req.MemoryMB,
+		ModpackID:          req.ModpackID,
+		ModpackVersion:     req.ModpackVersion,
+		ModpackName:        req.ModpackName,
 		ModpackVersionName: req.ModpackVersionName,
-		CreatedAt:      time.Now().UTC(),
-		UpdatedAt:      time.Now().UTC(),
+		CreatedAt:          time.Now().UTC(),
+		UpdatedAt:          time.Now().UTC(),
 	}
 	if err := m.Repo().Create(in); err != nil {
 		return Instance{}, err
@@ -209,6 +212,25 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	created = true
 	task.SetInstanceID(in.ID)
 	return in, nil
+}
+
+// checkPortConflict rejects a game/RCON port pair another instance already
+// occupies. RCON listens 10 above the game port, so either port of one
+// instance can collide with either port of another.
+func (m *Manager) checkPortConflict(gamePort, rconPort int) error {
+	instances, err := m.List()
+	if err != nil {
+		return err
+	}
+	for _, other := range instances {
+		if other.Port == gamePort || other.RCONPort == gamePort {
+			return fmt.Errorf("port %d is already used by instance %q", gamePort, other.Name)
+		}
+		if other.Port == rconPort || other.RCONPort == rconPort {
+			return fmt.Errorf("RCON port %d is already used by instance %q", rconPort, other.Name)
+		}
+	}
+	return nil
 }
 
 func (m *Manager) Start(ctx context.Context, id string) error {

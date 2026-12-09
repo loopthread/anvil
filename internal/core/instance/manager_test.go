@@ -285,6 +285,19 @@ func TestCrashReports(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsPortConflicts(t *testing.T) {
+	m, _ := newManagerFixture(t)
+	// The fixture uses game port 25565 and RCON 25575.
+	for _, port := range []int{25565, 25555, 25575} {
+		if _, err := m.CreateWith(context.Background(), CreateRequest{Name: "dup", MCVersion: "1.20.1", Port: port}, nil); err == nil {
+			t.Errorf("port %d should conflict with the fixture instance", port)
+		}
+	}
+	if err := m.checkPortConflict(25566, 25576); err != nil {
+		t.Errorf("free ports were rejected: %v", err)
+	}
+}
+
 func TestServerFileAccess(t *testing.T) {
 	m, serverDir := newManagerFixture(t)
 	if err := os.MkdirAll(filepath.Join(serverDir, "config"), 0o755); err != nil {
