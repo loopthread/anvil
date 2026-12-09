@@ -15,7 +15,7 @@
 #   frontend        Build frontend/dist with the release version baked in.
 #   server          Cross-compile the headless server (-tags server,web,
 #                   CGO_ENABLED=0) for $SERVER_TARGETS and archive each as
-#                   anvil-server-<os>-<arch>.tar.gz (.zip for windows).
+#                   anvil-<version>-server-<os>-<arch>.tar.gz (.zip for windows).
 #   desktop         Cross-compile desktop binaries for $DESKTOP_TARGETS
 #                   inside the wails-cross Docker image (see
 #                   build/docker/Dockerfile.cross) and archive each.
@@ -137,7 +137,7 @@ mode_server() {
         os="${target%%/*}"; arch="${target##*/}"
         ext=""; [ "$os" = "windows" ] && ext=".exe"
         bin="anvil-server${ext}"
-        dest="anvil-server-${os}-${arch}"
+        dest="anvil-${VERSION}-server-${os}-${arch}"
         log "server: building ${target} -> ${OUT_DIR}/${dest}"
         CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build \
             -tags "server,web" -trimpath -buildvcs=false \
@@ -173,7 +173,7 @@ mode_desktop() {
     for target in $DESKTOP_TARGETS; do
         os="${target%%/*}"; arch="${target##*/}"
         ext=""; [ "$os" = "windows" ] && ext=".exe"
-        dest="anvil-desktop-${os}-${arch}"
+        dest="anvil-${VERSION}-desktop-${os}-${arch}"
         log "desktop: building ${target} -> ${OUT_DIR}/${dest}"
         rm -f "bin/anvil-${os}-${arch}${ext}"
         # Linux desktop targets link the host's GTK/WebKit with gcc, so they
@@ -219,7 +219,7 @@ mode_linux_packages() {
     mkdir -p "$OUT_DIR" bin
     local arch archive_path
     for arch in amd64 arm64; do
-        archive_path="${OUT_DIR}/anvil-desktop-linux-${arch}.tar.gz"
+        archive_path="${OUT_DIR}/anvil-${VERSION}-desktop-linux-${arch}.tar.gz"
         [ -f "$archive_path" ] || { echo "error: $archive_path missing; run 'release.sh desktop' first" >&2; exit 1; }
         log "linux-packages: ${arch} .deb/.rpm"
         tar -xzf "$archive_path" -C bin
@@ -259,7 +259,7 @@ mode_checksums() {
 mode_smoke() {
     local host_os host_arch
     host_os="$(go env GOOS)"; host_arch="$(go env GOARCH)"
-    local server_archive="${OUT_DIR}/anvil-server-${host_os}-${host_arch}"
+    local server_archive="${OUT_DIR}/anvil-${VERSION}-server-${host_os}-${host_arch}"
     [ -f "${server_archive}.tar.gz" ] || [ -f "${server_archive}.zip" ] || {
         echo "error: no server archive for host ${host_os}/${host_arch} in ${OUT_DIR}; run 'release.sh server' first" >&2; exit 1; }
     local tmp; tmp="$(mktemp -d)"

@@ -103,11 +103,11 @@ func TestReleaseVersion(t *testing.T) {
 }
 
 func TestParseSHA256SUMS(t *testing.T) {
-	body := "abc123  anvil-server-linux-amd64.tar.gz\nDEF456  anvil-desktop-linux-amd64.tar.gz\n"
-	if got := ParseSHA256SUMS(body, "anvil-server-linux-amd64.tar.gz"); got != "abc123" {
+	body := "abc123  anvil-0.2.0-server-linux-amd64.tar.gz\nDEF456  anvil-0.2.0-desktop-linux-amd64.tar.gz\n"
+	if got := ParseSHA256SUMS(body, "anvil-0.2.0-server-linux-amd64.tar.gz"); got != "abc123" {
 		t.Errorf("got %q, want abc123", got)
 	}
-	if got := ParseSHA256SUMS(body, "anvil-desktop-windows-amd64.zip"); got != "" {
+	if got := ParseSHA256SUMS(body, "anvil-0.2.0-desktop-windows-amd64.zip"); got != "" {
 		t.Errorf("missing asset: got %q, want empty", got)
 	}
 }
@@ -261,7 +261,7 @@ func makeArchive(t *testing.T, goos, binName string, content []byte) []byte {
 }
 
 func TestCheckStable(t *testing.T) {
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))})
 	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
 	m.apiBase = f.srv.URL
@@ -299,7 +299,7 @@ func TestCheckStable(t *testing.T) {
 }
 
 func TestCheckUnstable(t *testing.T) {
-	asset := AssetName(KindServer, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindServer, runtime.GOOS, runtime.GOARCH, "0.0.0-unstable.20261209.abc1234")
 	f := newFakeGitHub(t, &fakeGitHub{
 		unstable: true, assetName: asset,
 		assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindServer, runtime.GOOS), []byte("x")),
@@ -324,7 +324,7 @@ func TestCheckUnstable(t *testing.T) {
 }
 
 func TestCheckPrefersManifest(t *testing.T) {
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.3.0")
 	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
 	manifestSHA := strings.Repeat("a", 64)
 	f := newFakeGitHub(t, &fakeGitHub{
@@ -370,7 +370,7 @@ func TestApplySelfInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	newBin := []byte("new-binary-content")
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
 	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), newBin)
 	sum := sha256.Sum256(body)
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(sum[:])})
@@ -403,7 +403,7 @@ func TestApplyRefusesPackaged(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new"))})
 
 	m := testManager(t, "0.1.0", "", exe)
@@ -432,7 +432,7 @@ func TestApplyChecksumMismatch(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH)
+	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
 	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
 	bad := sha256.Sum256([]byte("something else"))
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(bad[:])})

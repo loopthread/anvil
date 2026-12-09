@@ -80,7 +80,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-server
-          path: dist-release/anvil-server-*
+          path: dist-release/anvil-${{ steps.version.outputs.version }}-server-*
           if-no-files-found: error
 
   desktop-cross:
@@ -129,7 +129,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-desktop
-          path: dist-release/anvil-desktop-*
+          path: dist-release/anvil-${{ steps.version.outputs.version }}-desktop-*
           if-no-files-found: error
 
   desktop-linux-arm64:
@@ -176,7 +176,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-desktop-linux-arm64
-          path: dist-release/anvil-desktop-linux-arm64.tar.gz
+          path: dist-release/anvil-${{ steps.version.outputs.version }}-desktop-linux-arm64.tar.gz
           if-no-files-found: error
 
   linux-packages:
@@ -281,8 +281,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-release
-          cp bin/anvil.exe dist-release/anvil-desktop-windows-amd64.exe
-          cp bin/anvil-amd64-installer.exe dist-release/anvil-windows-amd64-installer.exe
+          cp bin/anvil.exe "dist-release/anvil-${{ steps.version.outputs.version }}-desktop-windows-amd64.exe"
+          cp bin/anvil-amd64-installer.exe "dist-release/anvil-${{ steps.version.outputs.version }}-windows-amd64-installer.exe"
           ls -la dist-release
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -337,8 +337,8 @@ jobs:
         run: |
           mkdir -p dist-release
           arch="$(uname -m)"
-          cp bin/*.dmg "dist-release/anvil-darwin-${arch}.dmg"
-          ditto -c -k --sequesterRsrc --keepParent "bin/anvil.app" "dist-release/anvil-darwin-${arch}-app.zip"
+          cp bin/*.dmg "dist-release/anvil-${{ steps.version.outputs.version }}-darwin-${arch}.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "bin/anvil.app" "dist-release/anvil-${{ steps.version.outputs.version }}-darwin-${arch}-app.zip"
           ls -la dist-release
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
