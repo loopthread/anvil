@@ -9,8 +9,6 @@ import (
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/settings"
 	"github.com/loopthread/anvil/internal/state"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // SettingsService exposes the global configuration to the frontend.
@@ -93,14 +91,5 @@ func (s *SettingsService) SetDataDir(dir string) error {
 // PickDataDir opens the native folder picker and returns the chosen directory
 // ("" when the user cancels).
 func (s *SettingsService) PickDataDir() (string, error) {
-	app := application.Get()
-	if app == nil {
-		return "", fmt.Errorf("folder picker is not available")
-	}
-	return app.Dialog.OpenFile().
-		CanChooseFiles(false).
-		CanChooseDirectories(true).
-		CanCreateDirectories(true).
-		SetTitle("Choose Anvil data directory").
-		PromptForSingleSelection()
+	return pickDirectory("Choose Anvil data directory")
 }

@@ -1,12 +1,8 @@
 package services
 
 import (
-	"fmt"
-
 	"github.com/loopthread/anvil/internal/core/mods"
 	"github.com/loopthread/anvil/internal/state"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // ModsService manages the mod files of an instance.
@@ -34,14 +30,5 @@ func (s *ModsService) Add(instanceID string, paths []string) ([]string, error) {
 
 // PickFiles opens the native file picker for mod jars.
 func (s *ModsService) PickFiles() ([]string, error) {
-	app := application.Get()
-	if app == nil {
-		return nil, fmt.Errorf("file picker is not available")
-	}
-	return app.Dialog.OpenFile().
-		CanChooseFiles(true).
-		CanChooseDirectories(false).
-		AddFilter("Mod jars (*.jar)", "*.jar").
-		SetTitle("Add mod jars").
-		PromptForMultipleSelection()
+	return pickFiles("Add mod jars", fileFilter{Label: "Mod jars (*.jar)", Pattern: "*.jar"})
 }

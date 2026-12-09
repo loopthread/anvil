@@ -2,13 +2,10 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/loopthread/anvil/internal/core/instance"
 	"github.com/loopthread/anvil/internal/core/modpack"
 	"github.com/loopthread/anvil/internal/state"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type ModpackService struct{}
@@ -41,15 +38,7 @@ func (s *ModpackService) Export(instanceID, out string) (string, error) {
 
 // PickPrismInstance opens the folder picker for a Prism Launcher instance.
 func (s *ModpackService) PickPrismInstance() (string, error) {
-	app := application.Get()
-	if app == nil {
-		return "", fmt.Errorf("folder picker is not available")
-	}
-	return app.Dialog.OpenFile().
-		CanChooseFiles(false).
-		CanChooseDirectories(true).
-		SetTitle("Choose a Prism Launcher instance").
-		PromptForSingleSelection()
+	return pickDirectory("Choose a Prism Launcher instance")
 }
 
 // InspectPrism summarises a Prism instance before importing it.
@@ -64,16 +53,7 @@ func (s *ModpackService) ImportPrism(dir, name string, port, memory int, skipCli
 
 // PickServerPack opens the file picker for a server pack zip.
 func (s *ModpackService) PickServerPack() (string, error) {
-	app := application.Get()
-	if app == nil {
-		return "", fmt.Errorf("file picker is not available")
-	}
-	return app.Dialog.OpenFile().
-		CanChooseFiles(true).
-		CanChooseDirectories(false).
-		AddFilter("Server packs (*.zip)", "*.zip").
-		SetTitle("Choose a server pack zip").
-		PromptForSingleSelection()
+	return pickFile("Choose a server pack zip", fileFilter{Label: "Server packs (*.zip)", Pattern: "*.zip"})
 }
 
 // InspectServerPack summarises a server pack before importing it.
