@@ -1,0 +1,429 @@
+# Release pipeline for Anvil.
+#
+# Triggered by pushing a version tag (v0.2.0). A workflow_dispatch run with
+# a `version` input builds everything but publishes nothing (dry run).
+#
+# Jobs:
+#   server          Headless server+web binaries for all OS/arch (CGO=0)
+#                   plus a smoke test of the host binary.
+#   desktop-cross   Desktop binaries for all OS/arch cross-compiled in the
+#                   wails-cross Docker image (build/docker/Dockerfile.cross)
+#                   on a single Linux runner.
+#   linux-packages  .deb/.rpm from the cross-built Linux binaries (nfpm).
+#   desktop-windows NSIS installer from a native Windows build (task package).
+#   desktop-darwin  .app (ad-hoc signed) + .dmg from a native macOS build.
+#   docker          Multi-arch server image to GHCR (tag pushes only).
+#   release         GitHub Release with every artifact + SHA256SUMS.txt
+#                   (tag pushes only).
+#
+# All builds go through scripts/release.sh (server/desktop/packages) or the
+# Wails Taskfiles (native packaging) so local and CI builds match.
+# Artifacts are unsigned: no code-signing certificates are configured.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp, without leading v (dry run; publishes nothing)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: Server binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version: $V"
+      - name: Build server binaries (all targets)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/release.sh server
+      - name: Smoke test host binary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/release.sh smoke
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ steps.version.outputs.version }}
+          path: dist-release/anvil-server-*
+          if-no-files-found: error
+
+  desktop-cross:
+    name: Desktop binaries (Docker cross-compile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build wails-cross image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: build/docker
+          file: build/docker/Dockerfile.cross
+          load: true
+          tags: wails-cross
+          cache-from: type=gha,scope=wails-cross
+          cache-to: type=gha,mode=max,scope=wails-cross
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Cross-compile desktop binaries
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CROSS_IMAGE: wails-cross
+          # linux/arm64 links host GTK/WebKit with gcc and needs an arm64
+          # Docker host; it is built by the desktop-linux-arm64 job instead.
+          DESKTOP_TARGETS: "linux/amd64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
+        run: ./scripts/release.sh desktop
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ steps.version.outputs.version }}
+          path: dist-release/anvil-desktop-*
+          if-no-files-found: error
+
+  desktop-linux-arm64:
+    name: Desktop linux/arm64 (native ARM)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build wails-cross image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: build/docker
+          file: build/docker/Dockerfile.cross
+          load: true
+          tags: wails-cross
+          cache-from: type=gha,scope=wails-cross-arm64
+          cache-to: type=gha,mode=max,scope=wails-cross-arm64
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Cross-compile linux/arm64 desktop binary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CROSS_IMAGE: wails-cross
+          DESKTOP_TARGETS: "linux/arm64"
+        run: ./scripts/release.sh desktop
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-arm64-${{ steps.version.outputs.version }}
+          path: dist-release/anvil-desktop-linux-arm64.tar.gz
+          if-no-files-found: error
+
+  linux-packages:
+    name: Linux packages (.deb/.rpm)
+    needs: [desktop-cross, desktop-linux-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install wails3 (matches go.mod wails version)
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+      - name: Add Go bin to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Download desktop binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-${{ steps.version.outputs.version }}
+          path: dist-release
+      - name: Download linux/arm64 desktop binary
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-arm64-${{ steps.version.outputs.version }}
+          path: dist-release
+      - name: Stamp packaging version and build packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./scripts/release.sh stamp
+          ./scripts/release.sh linux-packages
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages-${{ steps.version.outputs.version }}
+          path: |
+            dist-release/*.deb
+            dist-release/*.rpm
+          if-no-files-found: error
+
+  desktop-windows:
+    name: Windows installer (NSIS)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install wails3 (matches go.mod wails version)
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+      - name: Install NSIS
+        shell: bash
+        run: choco install nsis -y --no-progress
+      - name: Add Go bin and NSIS to PATH
+        shell: bash
+        run: |
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Stamp packaging version
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/release.sh stamp
+      - name: Build and package (task windows:package)
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
+        run: wails3 task windows:package VERSION=${{ steps.version.outputs.version }}
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          cp bin/anvil.exe dist-release/anvil-desktop-windows-amd64.exe
+          cp bin/anvil-amd64-installer.exe dist-release/anvil-windows-amd64-installer.exe
+          ls -la dist-release
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ steps.version.outputs.version }}
+          path: dist-release/*
+          if-no-files-found: error
+
+  desktop-darwin:
+    name: macOS app + dmg
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install wails3 (matches go.mod wails version)
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+      - name: Add Go bin to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
+          else V="0.1.0-dev"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+      - name: Stamp packaging version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/release.sh stamp
+      - name: Build app bundle and dmg (task darwin:package:dmg)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
+        run: wails3 task darwin:package:dmg VERSION=${{ steps.version.outputs.version }}
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist-release
+          arch="$(uname -m)"
+          cp bin/*.dmg "dist-release/anvil-darwin-${arch}.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "bin/anvil.app" "dist-release/anvil-darwin-${arch}-app.zip"
+          ls -la dist-release
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: darwin-${{ steps.version.outputs.version }}
+          path: dist-release/*
+          if-no-files-found: error
+
+  docker:
+    name: Docker image (GHCR)
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Determine version
+        id: version
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: build/docker/Dockerfile.server
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=docker-server
+          cache-to: type=gha,mode=max,scope=docker-server
+
+  release:
+    name: GitHub Release
+    needs: [server, desktop-cross, desktop-linux-arm64, linux-packages, desktop-windows, desktop-darwin]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Determine version
+        id: version
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*"
+          path: dist-release
+          merge-multiple: true
+      - name: Generate checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/release.sh checksums
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Anvil ${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist-release/*

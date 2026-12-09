@@ -168,6 +168,19 @@ task build:server
 task build:web   # headless binary with the web UI embedded
 ```
 
+### Releasing
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it builds
+server and desktop binaries for every OS/arch (desktop via the
+`wails-cross` Docker cross-compile image), Linux `.deb`/`.rpm` packages, a
+Windows NSIS installer and a macOS `.app`/`.dmg`, publishes a multi-arch
+Docker image to GHCR (`ghcr.io/loopthread/anvil`), and attaches everything
+plus `SHA256SUMS.txt` to a GitHub Release. A `workflow_dispatch` run with a
+`version` input performs the same builds without publishing (dry run).
+All builds are driven by `scripts/release.sh`, which can also be run
+locally (`scripts/release.sh server|desktop|linux-packages|checksums|smoke`).
+Release artifacts are currently **unsigned**.
+
 ## Data directory
 
 Defaults to the OS user data directory. Override with `--data-dir` or

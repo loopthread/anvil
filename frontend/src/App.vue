@@ -28,6 +28,9 @@ import { loadSettings, useSettings } from "./lib/settings";
 
 type Tab = "dashboard" | "instances" | "modpacks" | "java" | "settings";
 
+// Stamped at release time (VITE_ANVIL_VERSION); dev builds show the fallback.
+const appVersion = import.meta.env.VITE_ANVIL_VERSION || "v0.1.0-dev";
+
 const store = useInstanceStore();
 const settings = useSettings();
 const tab = ref<Tab>("dashboard");
@@ -152,7 +155,7 @@ onUnmounted(() => {
             {{ store.instances.length }} instance{{ store.instances.length === 1 ? "" : "s" }} total
           </div>
         </div>
-        <div class="version">Anvil v0.1.0-dev</div>
+        <div class="version">Anvil {{ appVersion }}</div>
       </div>
     </aside>
 

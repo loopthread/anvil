@@ -96,9 +96,16 @@ multi-process registry, config file browser and `server.properties` editor.
 ### M4 — Release polish (in progress)
 - App self-update: not started. Java update checking is implemented
   (`java.Manager.CheckUpdates`, surfaced in Settings); loader updates are not.
-- Packaging: Wails-generated tasks exist for Windows NSIS/MSIX, Linux
-  AppImage/deb/rpm/AUR and macOS dmg (`task package`), but there is no release
-  pipeline or published artifact yet.
+- Packaging/release pipeline (`.github/workflows/release.yml`, builds via
+  `scripts/release.sh`): pushing a `vX.Y.Z` tag builds server binaries
+  (all targets, CGO=0), desktop binaries via the wails-cross Docker image
+  (linux/arm64 on a native ARM runner), Linux .deb/.rpm, a Windows NSIS
+  installer and a macOS .app/.dmg (native runners), publishes a multi-arch
+  Docker image to GHCR and creates a GitHub Release with SHA256SUMS.txt.
+  `workflow_dispatch` with a version input is a publish-nothing dry run.
+  Artifacts are unsigned (no signing certificates configured); app
+  self-update is still not started. Linux AppImage/AUR packaging tasks
+  exist but are not wired into the release workflow.
 - Docker image for headless server mode: `build/docker/Dockerfile.server`
   builds the frontend in a Node stage and embeds it in the `server,web`
   binary; `task build:docker` / `task run:docker`.

@@ -13,10 +13,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Version is the application version printed by `anvil version`. Release
+// builds stamp it via -ldflags "-X github.com/loopthread/anvil/internal/cli.Version=<tag>".
+var Version = "0.1.0-dev"
+
 var rootCmd = &cobra.Command{
 	Use:     "anvil",
 	Short:   "Anvil — Minecraft server manager",
-	Version: "0.1.0-dev",
+	Version: Version,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	},
