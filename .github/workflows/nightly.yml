@@ -4,12 +4,14 @@
 # archives only — no .deb/.rpm/NSIS/.dmg) and republishes them to the moving
 # `unstable` prerelease. Clients opted into the unstable channel
 # (Settings → Update channel, `anvil update --channel unstable`) track it via
-# GET /repos/{owner}/{repo}/releases/tags/unstable; see internal/core/update.
+# GET /repos/{owner}/{repo}/releases/tags/unstable and read manifest.json;
+# see internal/core/update.
 #
 # The stamped version is 0.0.0-unstable.<yyyymmdd>.<short-sha>, unique per
-# push, and the full commit is stamped alongside it. Publishing deletes and
-# recreates the release (with --cleanup-tag) so the `unstable` tag always
-# points at the newest main commit; clients tolerate the brief 404 window.
+# push, and the full commit is stamped alongside it. Publishing goes through
+# the shared loopthread/.github publish workflow, which replaces the moving
+# `unstable` release so the tag always points at the newest main commit;
+# clients tolerate the brief 404 window.
 name: Nightly
 
 on:
@@ -36,11 +38,11 @@ jobs:
     steps:
       - name: Version
         id: version
-        shell: bash
-        run: |
-          V="0.0.0-unstable.$(date -u +%Y%m%d).${GITHUB_SHA::7}"
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "Version: $V (commit $GITHUB_SHA)"
+        uses: loopthread/.github/.github/actions/unstable-version@main
+        with:
+          # Anvil has no stable release yet; the base moves with the app
+          # version once it has one.
+          base-version: "0.0.0"
 
   server:
     name: Server binaries
@@ -74,7 +76,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: server-nightly
+          name: release-server
           path: dist-release/anvil-server-*
           if-no-files-found: error
 
@@ -116,7 +118,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-nightly
+          name: release-desktop
           path: dist-release/anvil-desktop-*
           if-no-files-found: error
 
@@ -157,41 +159,18 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-linux-arm64-nightly
+          name: release-desktop-linux-arm64
           path: dist-release/anvil-desktop-linux-arm64.tar.gz
           if-no-files-found: error
 
   publish:
     name: Publish unstable prerelease
     needs: [version, server, desktop-cross, desktop-linux-arm64]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions:
       contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: "*-nightly"
-          path: dist-release
-          merge-multiple: true
-      - name: Generate checksums
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: ./scripts/release.sh checksums
-      - name: Publish unstable release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.version.outputs.version }}
-        shell: bash
-        run: |
-          gh release delete unstable --cleanup-tag --yes || true
-          printf 'Built from main at %s.\n\nVersion: %s\nCommit: %s\n' \
-            "$GITHUB_SHA" "$VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.txt"
-          gh release create unstable dist-release/* \
-            --prerelease \
-            --target "$GITHUB_SHA" \
-            --title "v$VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.txt"
+    uses: loopthread/.github/.github/workflows/publish.yml@main
+    with:
+      app: anvil
+      channel: unstable
+      version: ${{ needs.version.outputs.version }}
+      artifact-pattern: "release-*"

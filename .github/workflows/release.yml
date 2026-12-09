@@ -79,7 +79,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: server-${{ steps.version.outputs.version }}
+          name: release-server
           path: dist-release/anvil-server-*
           if-no-files-found: error
 
@@ -128,7 +128,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ steps.version.outputs.version }}
+          name: release-desktop
           path: dist-release/anvil-desktop-*
           if-no-files-found: error
 
@@ -175,7 +175,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-linux-arm64-${{ steps.version.outputs.version }}
+          name: release-desktop-linux-arm64
           path: dist-release/anvil-desktop-linux-arm64.tar.gz
           if-no-files-found: error
 
@@ -207,12 +207,12 @@ jobs:
       - name: Download desktop binaries
         uses: actions/download-artifact@v4
         with:
-          name: desktop-${{ steps.version.outputs.version }}
+          name: release-desktop
           path: dist-release
       - name: Download linux/arm64 desktop binary
         uses: actions/download-artifact@v4
         with:
-          name: desktop-linux-arm64-${{ steps.version.outputs.version }}
+          name: release-desktop-linux-arm64
           path: dist-release
       - name: Stamp packaging version and build packages
         env:
@@ -223,7 +223,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: linux-packages-${{ steps.version.outputs.version }}
+          name: release-linux-packages
           path: |
             dist-release/*.deb
             dist-release/*.rpm
@@ -287,7 +287,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-${{ steps.version.outputs.version }}
+          name: release-windows
           path: dist-release/*
           if-no-files-found: error
 
@@ -343,7 +343,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: darwin-${{ steps.version.outputs.version }}
+          name: release-darwin
           path: dist-release/*
           if-no-files-found: error
 
@@ -395,36 +395,42 @@ jobs:
           cache-from: type=gha,scope=docker-server
           cache-to: type=gha,mode=max,scope=docker-server
 
-  release:
-    name: GitHub Release
+  checksums:
+    name: Checksums
     needs: [server, desktop-cross, desktop-linux-arm64, linux-packages, desktop-windows, desktop-darwin]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Determine version
-        id: version
-        shell: bash
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: "*"
+          pattern: "release-*"
           path: dist-release
           merge-multiple: true
       - name: Generate checksums
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ github.ref_name }}
         run: ./scripts/release.sh checksums
-      - name: Create release
-        uses: softprops/action-gh-release@v2
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.ref_name }}
-          name: v${{ steps.version.outputs.version }}
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: dist-release/*
+          name: release-checksums
+          path: dist-release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: GitHub Release
+    needs: [checksums]
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    uses: loopthread/.github/.github/workflows/publish.yml@main
+    with:
+      app: anvil
+      channel: stable
+      version: ${{ github.ref_name }}
+      artifact-pattern: "release-*"
