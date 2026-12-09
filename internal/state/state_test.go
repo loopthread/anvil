@@ -37,3 +37,23 @@ func TestInitLoadsAndSavesSettings(t *testing.T) {
 		t.Fatalf("saved config does not contain the setting: %s", b)
 	}
 }
+
+func TestInitReplacesPreviousState(t *testing.T) {
+	dir := t.TempDir()
+	if err := Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if DB != nil {
+			_ = DB.Close()
+		}
+	})
+	oldDB, oldCancel := DB, schedulerCancel
+	if err := Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := oldDB.Ping(); err == nil {
+		t.Fatal("the previous database handle is still open")
+	}
+	oldCancel() // cancelling an already stopped scheduler must be safe
+}

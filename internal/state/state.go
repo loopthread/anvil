@@ -67,6 +67,15 @@ func Init(dataDir string) error {
 	if err != nil {
 		return err
 	}
+	// Re-initialising replaces the previous state: stop its scheduler and
+	// close its database handle instead of leaking them.
+	if schedulerCancel != nil {
+		schedulerCancel()
+		schedulerCancel = nil
+	}
+	if DB != nil {
+		_ = DB.Close()
+	}
 	DB = db
 	ev := events.New()
 	Events = ev
@@ -85,9 +94,6 @@ func Init(dataDir string) error {
 	Mods = mods.NewManager(im, providers)
 	bm := backup.NewManager(paths, im, pm, ev, prog)
 	Backup = bm
-	if schedulerCancel != nil {
-		schedulerCancel()
-	}
 	schedCtx, cancel := context.WithCancel(context.Background())
 	schedulerCancel = cancel
 	bm.StartScheduler(schedCtx)
