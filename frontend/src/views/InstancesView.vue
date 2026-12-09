@@ -66,60 +66,67 @@ watch(
 
 <template>
   <div class="instances">
-    <div class="list-toolbar">
-      <div class="search search-box">
-        <Icon name="search" :size="14" />
-        <input v-model="search" placeholder="Search instances…" aria-label="Search instances" />
-      </div>
+    <div v-if="!store.loading && !store.instances.length" class="empty-state instances-empty">
+      <Icon name="server" :size="22" />
+      <strong>No instances yet</strong>
+      <span>Create your first Minecraft server to get started.</span>
       <button class="btn primary sm" @click="showCreate = true">
-        <Icon name="plus" :size="13" /> New instance
+        <Icon name="plus" :size="12" /> New instance
       </button>
     </div>
 
-    <div class="layout">
-      <aside class="list-pane card">
-        <div v-if="store.loading && !store.instances.length" class="pane-empty muted small loading">
-          <span class="spinner" /> Loading…
+    <template v-else>
+      <div class="list-toolbar">
+        <div class="search search-box">
+          <Icon name="search" :size="14" />
+          <input v-model="search" placeholder="Search instances…" aria-label="Search instances" />
         </div>
-        <div v-else-if="!filtered.length" class="pane-empty muted small">
-          {{ store.instances.length ? "No matches." : "No instances yet." }}
-        </div>
-        <ul v-else class="inst-list">
-          <li
-            v-for="i in filtered"
-            :key="i.ID"
-            :class="{ sel: i.ID === store.selectedId }"
-          >
-            <button
-              type="button"
-              class="inst-item"
-              :aria-current="i.ID === store.selectedId ? 'true' : undefined"
-              @click="select(i.ID)"
-            >
-              <div class="inst-row">
-                <strong class="truncate">{{ i.Name }}</strong>
-                <StatusBadge :running="isRunning(i.ID)" />
-              </div>
-              <div class="inst-sub">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
-              <div v-if="i.ModpackName || i.ModpackID" class="inst-sub pack-sub">
-                <Icon name="package" :size="10" />
-                {{ i.ModpackName || "Modpack" }}
-                <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
-              </div>
-            </button>
-          </li>
-        </ul>
-      </aside>
+        <button class="btn primary sm" @click="showCreate = true">
+          <Icon name="plus" :size="13" /> New instance
+        </button>
+      </div>
 
-      <section class="detail-pane">
-        <InstanceDetail v-if="selected" :key="selected.ID" :instance="selected" />
-        <div v-else class="empty-state detail-empty">
-          <Icon name="server" :size="22" />
-          <strong>No instance selected</strong>
-          <span>Pick an instance on the left or create a new one.</span>
-        </div>
-      </section>
-    </div>
+      <div class="layout">
+        <aside class="list-pane card">
+          <div v-if="store.loading && !store.instances.length" class="pane-empty muted small loading">
+            <span class="spinner" /> Loading…
+          </div>
+          <div v-else-if="!filtered.length" class="pane-empty muted small">
+            {{ store.instances.length ? "No matches." : "No instances yet." }}
+          </div>
+          <ul v-else class="inst-list">
+            <li v-for="i in filtered" :key="i.ID" :class="{ sel: i.ID === store.selectedId }">
+              <button
+                type="button"
+                class="inst-item"
+                :aria-current="i.ID === store.selectedId ? 'true' : undefined"
+                @click="select(i.ID)"
+              >
+                <div class="inst-row">
+                  <strong class="truncate">{{ i.Name }}</strong>
+                  <StatusBadge :running="isRunning(i.ID)" />
+                </div>
+                <div class="inst-sub">MC {{ i.MCVersion }} · {{ i.Loader }} · port {{ i.Port }}</div>
+                <div v-if="i.ModpackName || i.ModpackID" class="inst-sub pack-sub">
+                  <Icon name="package" :size="10" />
+                  {{ i.ModpackName || "Modpack" }}
+                  <template v-if="i.ModpackVersionName"> {{ i.ModpackVersionName }}</template>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </aside>
+
+        <section class="detail-pane">
+          <InstanceDetail v-if="selected" :key="selected.ID" :instance="selected" />
+          <div v-else class="empty-state detail-empty">
+            <Icon name="server" :size="22" />
+            <strong>No instance selected</strong>
+            <span>Pick an instance on the left or create a new one.</span>
+          </div>
+        </section>
+      </div>
+    </template>
 
     <CreateInstanceModal v-if="showCreate" @created="created" @close="showCreate = false" />
   </div>
@@ -132,6 +139,9 @@ watch(
   gap: 0.8rem;
   height: 100%;
   min-height: 0;
+}
+.instances-empty {
+  flex: 1;
 }
 .list-toolbar {
   display: flex;

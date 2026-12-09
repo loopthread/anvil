@@ -165,7 +165,7 @@ onUnmounted(() => {
         <div class="top-actions">
           <span v-if="store.error" class="top-error" :title="store.error">{{ store.error }}</span>
           <button
-            v-if="tab !== 'settings'"
+            v-if="tab === 'dashboard' || tab === 'instances'"
             class="btn ghost sm"
             :disabled="store.loading"
             @click="refreshInstances()"

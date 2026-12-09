@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { MenuItem } from "../lib/menu";
 import Icon from "./Icon.vue";
 
@@ -63,7 +63,12 @@ function onPanelKey(e: KeyboardEvent) {
   next?.focus();
 }
 
-onMounted(() => document.addEventListener("pointerdown", onDocPointer));
+// Only listen while the menu is open: there can be many menus on a screen.
+watch(open, (isOpen) => {
+  if (isOpen) document.addEventListener("pointerdown", onDocPointer);
+  else document.removeEventListener("pointerdown", onDocPointer);
+});
+
 onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocPointer));
 </script>
 
