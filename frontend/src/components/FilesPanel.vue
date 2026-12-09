@@ -64,6 +64,16 @@ async function list(rel = dir.value) {
   }
 }
 
+/** Breadcrumb navigation: closes an open editor for the current directory. */
+async function navigate(path: string) {
+  if (path === dir.value && file.value) {
+    if (!(await confirmDiscard())) return;
+    file.value = null;
+    draft.value = "";
+  }
+  await list(path);
+}
+
 async function open(entry: ServerFileEntry) {
   if (entry.isDir) {
     await list(entry.path);
@@ -142,7 +152,7 @@ onUnmounted(() => unregisterGuard?.());
           :key="crumb.path"
           class="crumb"
           :class="{ last: i === crumbs.length - 1 }"
-          @click="list(crumb.path)"
+          @click="navigate(crumb.path)"
         >
           <Icon v-if="i" name="chevron" :size="9" class="sep" />
           <Icon v-if="!i" name="folder" :size="11" />

@@ -96,7 +96,9 @@ function trackRate(ev: TaskEvent): { speed: number; eta: number } {
 function scheduleRemoval(id: string) {
   const prev = timers.get(id);
   if (prev) window.clearTimeout(prev);
-  const ttl = state.tasks[id]?.phase === "done" ? 6000 : 15000;
+  // The dock keeps the latest outcome around a while so it can be read on
+  // demand; errors stay longer than successes.
+  const ttl = state.tasks[id]?.phase === "done" ? 15000 : 60000;
   timers.set(
     id,
     window.setTimeout(() => dismissTask(id), ttl),

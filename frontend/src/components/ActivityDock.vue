@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import {
   activeTasks,
   cancelTask,
@@ -15,6 +15,7 @@ import ProgressBar from "./ProgressBar.vue";
 
 const state = useProgress();
 const open = ref(false);
+const root = ref<HTMLElement | null>(null);
 
 const active = computed(() => activeTasks());
 const finished = computed(() => finishedTasks());
@@ -25,10 +26,33 @@ const hidden = computed(() => Math.max(0, active.value.length + finished.value.l
 function toggle() {
   open.value = !open.value;
 }
+
+function onDocPointer(e: PointerEvent) {
+  if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false;
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === "Escape") open.value = false;
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) {
+    document.addEventListener("pointerdown", onDocPointer);
+    document.addEventListener("keydown", onKey);
+  } else {
+    document.removeEventListener("pointerdown", onDocPointer);
+    document.removeEventListener("keydown", onKey);
+  }
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onDocPointer);
+  document.removeEventListener("keydown", onKey);
+});
 </script>
 
 <template>
-  <div class="dock">
+  <div ref="root" class="dock">
     <Transition name="dock">
       <div v-if="open" id="activity-panel" class="dock-card card" role="region" aria-label="Activity">
         <header class="dock-head">
