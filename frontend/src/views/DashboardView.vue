@@ -273,7 +273,8 @@ async function act(id: string, kind: InstanceAction) {
   align-items: center;
   gap: 0.3rem;
   flex-wrap: wrap;
-  margin-top: 0.25rem;
+  margin-top: auto;
+  padding-top: 0.4rem;
 }
 .btn.icon-sm {
   width: 24px;

@@ -270,6 +270,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  height: 100%;
   min-height: 0;
 }
 .modes {
@@ -318,7 +319,8 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 .console {
-  height: 320px;
+  flex: 1;
+  min-height: 220px;
   overflow: auto;
   padding: 0.6rem 0.7rem;
   background: #05070b;
