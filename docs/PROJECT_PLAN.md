@@ -19,7 +19,7 @@
 | Java | Eclipse Temurin JREs, one stable runtime slot per major version |
 | Server control | stdin/stdout pipes + RCON + on-disk process registry |
 | Modpacks | Modrinth |
-| Data directory | `--data-dir`, `ANVIL_DATA_DIR`, or the OS user data dir |
+| Data directory | `--data-dir`, `ANVIL_DATA_DIR`, a saved GUI override (`location.toml`), or the OS user data dir |
 | License | MIT |
 
 ## Goals
@@ -59,8 +59,8 @@ anvil/
   gui_run_server.go       # headless entry (server)
   internal/
     core/                 # shared library
-      archive/ download/ events/ progress/   # I/O and progress plumbing
-      backup/ config/ instance/ java/ modpack/
+      archive/ download/ events/ fsutil/ httpx/ progress/  # I/O and progress plumbing
+      backup/ config/ instance/ java/ modpack/ mods/ modmeta/ settings/
       procreg/ providers/ rcon/ safepath/ serverfiles/ serverproc/ store/
     cli/                  # Cobra commands + terminal progress renderer
     gui/services/         # Wails-bound services
@@ -78,8 +78,9 @@ Module layout, MIT license, app shell and navigation.
 
 ### M1 — Instances, Java, server control (done)
 Instance CRUD, SQLite store, Temurin JRE download/verification/extraction,
-Mojang-driven Java selection, vanilla/Fabric/Forge installers, process manager
-(start/stop/restart, crash detection), console, RCON and CPU/RAM stats.
+Mojang-driven Java selection, vanilla/Fabric/Quilt/Forge/NeoForge installers,
+process manager (start/stop/restart, crash detection), console, RCON and CPU/RAM
+stats.
 
 ### M2 — Modpacks (done)
 Provider interface for Modrinth, `.mrpack` install, update/sync/export,
@@ -91,14 +92,19 @@ restore and crash-report viewer, log search and persisted logs, dashboard,
 multi-process registry, config file browser and `server.properties` editor.
 
 ### M4 — Release polish (in progress)
-- Auto-update (app, Java, loaders) — not started.
-- Packaging: Windows installer/MSIX, Linux deb/rpm/AppImage, macOS dmg — pending.
-- Docker image for headless server mode — pending.
-- Documentation and onboarding — README and this plan are current.
-- Core test coverage: every core package has tests, including `safepath`,
-  `procreg`, `serverproc`, `instance`, `java`, `progress`, `download`,
-  `archive`, `store`, `backup`, `config`, `rcon`, the modpack parser/exporter
-  and the Modrinth provider.
+- App self-update: not started. Java update checking is implemented
+  (`java.Manager.CheckUpdates`, surfaced in Settings); loader updates are not.
+- Packaging: Wails-generated tasks exist for Windows NSIS/MSIX, Linux
+  AppImage/deb/rpm/AUR and macOS dmg (`task package`), but there is no release
+  pipeline or published artifact yet.
+- Docker image for headless server mode: `build/docker/Dockerfile.server` with
+  `task build:docker` / `task run:docker`; not yet in CI or documented in the
+  README.
+- Documentation and onboarding: README, AGENTS.md and this plan are current.
+- Core test coverage: every core package has tests except `httpx`, including
+  `safepath`, `procreg`, `serverproc`, `instance`, `java`, `progress`,
+  `download`, `archive`, `store`, `backup`, `config`, `rcon`, the modpack
+  parser/exporter and the Modrinth provider.
 
 ### M5 — Mod management and local imports (done)
 - Mod jar metadata (`fabric.mod.json`, `quilt.mod.json`, `mods.toml`,
@@ -126,9 +132,12 @@ multi-process registry, config file browser and `server.properties` editor.
 
 ## Testing
 
-- Unit and integration tests: `go test ./...`.
+- Unit and integration tests:
+  `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/...`
+  (the CI scope; the GUI service layer needs Wails' GTK/WebKit libraries, so it
+  is excluded).
 - Integration tests use a temp data dir, real SQLite and fake HTTP providers.
-- E2E smoke: create a vanilla instance, start it, query RCON, stop it.
+- Manual E2E smoke: create a vanilla instance, start it, query RCON, stop it.
 - Frontend: `pnpm build` type-checks with `vue-tsc` and builds; component tests
   (Vitest) are still planned.
 
