@@ -24,6 +24,23 @@ func (b *Bus) Subscribe(topic string, buf int) <-chan Event {
 	return ch
 }
 
+// Unsubscribe removes a channel returned by Subscribe. It is a no-op when the
+// channel is not subscribed to the topic.
+func (b *Bus) Unsubscribe(topic string, ch <-chan Event) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	subs := b.subs[topic]
+	for i, sub := range subs {
+		if sub == ch {
+			b.subs[topic] = append(subs[:i], subs[i+1:]...)
+			break
+		}
+	}
+	if len(b.subs[topic]) == 0 {
+		delete(b.subs, topic)
+	}
+}
+
 func (b *Bus) Publish(topic string, data any) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()

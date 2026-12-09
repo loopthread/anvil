@@ -28,6 +28,7 @@ func startProgressRenderer(w *os.File, bus *events.Bus) func() {
 	return func() {
 		close(stop)
 		<-done
+		bus.Unsubscribe(progress.Topic, ch)
 	}
 }
 

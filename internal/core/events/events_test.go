@@ -52,6 +52,31 @@ func TestPublishDoesNotBlockOnFullSubscriber(t *testing.T) {
 	}
 }
 
+func TestUnsubscribe(t *testing.T) {
+	bus := New()
+	kept := bus.Subscribe("topic", 4)
+	removed := bus.Subscribe("topic", 4)
+	bus.Unsubscribe("topic", removed)
+	bus.Unsubscribe("topic", removed) // repeated calls are no-ops
+	bus.Unsubscribe("missing", kept)
+	bus.Publish("topic", "hello")
+	for _, ch := range []<-chan Event{kept} {
+		select {
+		case ev := <-ch:
+			if ev.Data != "hello" {
+				t.Fatalf("event = %+v", ev)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("event not delivered to a remaining subscriber")
+		}
+	}
+	select {
+	case ev := <-removed:
+		t.Fatalf("event delivered to an unsubscribed channel: %+v", ev)
+	default:
+	}
+}
+
 func TestPublishWithoutSubscribers(t *testing.T) {
 	bus := New()
 	bus.Publish("nobody", "cares") // must not panic
