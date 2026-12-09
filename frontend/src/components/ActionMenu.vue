@@ -35,7 +35,7 @@ function close(refocus = false) {
 
 function pick(item: MenuItem) {
   if (item.disabled) return;
-  close();
+  close(true);
   item.onSelect();
 }
 

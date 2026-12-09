@@ -2,9 +2,12 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { InstanceService, errorMessage } from "../lib/api";
 import type { PlayerList } from "../lib/api";
+import type { MenuItem } from "../lib/menu";
 import { isRunning } from "../lib/store";
 import { toast } from "../lib/toast";
+import ActionMenu from "./ActionMenu.vue";
 import Icon from "./Icon.vue";
+import Modal from "./Modal.vue";
 
 const props = defineProps<{ instanceId: string }>();
 
@@ -25,6 +28,7 @@ const playerName = ref("");
 const action = ref<PlayerAction>("kick");
 const reason = ref("");
 const whitelistOut = ref("");
+const prompt = ref<{ player: string; action: "kick" | "ban"; reason: string } | null>(null);
 
 const running = computed(() => isRunning(props.instanceId));
 const online = computed(() => players.value?.players ?? []);
@@ -43,7 +47,7 @@ async function loadPlayers() {
   }
 }
 
-async function apply(act: PlayerAction, player: string) {
+async function apply(act: PlayerAction, player: string, reasonText?: string) {
   if (busy.value) return;
   const name = player.trim();
   if (!name) {
@@ -55,10 +59,10 @@ async function apply(act: PlayerAction, player: string) {
   try {
     switch (act) {
       case "kick":
-        await InstanceService.Kick(props.instanceId, name, reason.value);
+        await InstanceService.Kick(props.instanceId, name, reasonText ?? reason.value);
         break;
       case "ban":
-        await InstanceService.Ban(props.instanceId, name, reason.value);
+        await InstanceService.Ban(props.instanceId, name, reasonText ?? reason.value);
         break;
       case "pardon":
         await InstanceService.Pardon(props.instanceId, name);
@@ -103,6 +107,32 @@ function label(act: PlayerAction): string {
     case "whitelistRemove":
       return "Removed from whitelist:";
   }
+}
+
+function rowMenu(player: string): MenuItem[] {
+  return [
+    { label: "Op", icon: "key", disabled: !!busy.value, onSelect: () => apply("op", player) },
+    { label: "Deop", icon: "key", disabled: !!busy.value, onSelect: () => apply("deop", player) },
+    { label: "Kick…", icon: "x", disabled: !!busy.value, onSelect: () => openPrompt(player, "kick") },
+    {
+      label: "Ban…",
+      icon: "alert",
+      danger: true,
+      disabled: !!busy.value,
+      onSelect: () => openPrompt(player, "ban"),
+    },
+  ];
+}
+
+function openPrompt(player: string, act: "kick" | "ban") {
+  prompt.value = { player, action: act, reason: "" };
+}
+
+async function submitPrompt() {
+  const p = prompt.value;
+  if (!p) return;
+  prompt.value = null;
+  await apply(p.action, p.player, p.reason);
 }
 
 async function applyForm() {
@@ -154,21 +184,16 @@ onMounted(loadPlayers);
       <ul v-else class="player-list">
         <li v-for="p in online" :key="p">
           <span class="player-name">{{ p }}</span>
-          <div class="row player-actions">
-            <button class="btn xs" :disabled="!!busy" @click="apply('op', p)">Op</button>
-            <button class="btn xs" :disabled="!!busy" @click="apply('deop', p)">Deop</button>
-            <button class="btn xs" :disabled="!!busy" @click="apply('kick', p)">Kick</button>
-            <button class="btn xs danger" :disabled="!!busy" @click="apply('ban', p)">Ban</button>
-          </div>
+          <ActionMenu size="xs" :items="rowMenu(p)" :label="`Actions for ${p}`" />
         </li>
       </ul>
     </div>
 
     <div class="card-pad panel">
-      <h3>Manage player</h3>
+      <h3>Player administration</h3>
       <form class="manage-row" @submit.prevent="applyForm">
         <input v-model="playerName" placeholder="Player name" :disabled="!running" />
-        <select v-model="action" :disabled="!running">
+        <select v-model="action" :disabled="!running" aria-label="Player action">
           <option value="kick">Kick</option>
           <option value="ban">Ban</option>
           <option value="pardon">Pardon</option>
@@ -188,9 +213,9 @@ onMounted(loadPlayers);
           Apply
         </button>
       </form>
-    </div>
 
-    <div class="card-pad panel">
+      <div class="section-divider" />
+
       <div class="spread">
         <h3>Whitelist</h3>
         <div class="row">
@@ -204,6 +229,27 @@ onMounted(loadPlayers);
     </div>
 
     <div v-if="error" class="error-box">{{ error }}</div>
+
+    <Modal
+      v-if="prompt"
+      :title="`${prompt.action === 'kick' ? 'Kick' : 'Ban'} ${prompt.player}`"
+      @close="prompt = null"
+    >
+      <label class="field">
+        <span>Reason (optional)</span>
+        <input v-model="prompt.reason" placeholder="Shown to the player" />
+      </label>
+      <template #footer>
+        <button class="btn ghost" @click="prompt = null">Cancel</button>
+        <button
+          class="btn"
+          :class="prompt.action === 'ban' ? 'danger-solid' : 'primary'"
+          @click="submitPrompt"
+        >
+          {{ prompt.action === "kick" ? "Kick" : "Ban" }}
+        </button>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -236,16 +282,12 @@ onMounted(loadPlayers);
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.4rem 0;
+  padding: 0.35rem 0;
   border-top: 1px solid var(--border);
 }
 .player-name {
   font-family: var(--mono);
   font-size: 0.82rem;
-}
-.player-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .manage-row {
   display: flex;
@@ -255,6 +297,11 @@ onMounted(loadPlayers);
 .manage-row input {
   flex: 1;
   min-width: 130px;
+}
+.section-divider {
+  height: 1px;
+  margin: 0.8rem 0 0.7rem;
+  background: var(--border);
 }
 .wl-out {
   margin: 0.55rem 0 0;
