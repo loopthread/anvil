@@ -63,7 +63,9 @@ resolve_version() {
         return
     fi
     local tag
-    tag="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+    # Only semver release tags count: the moving `unstable` tag (nightly
+    # self-update channel) must never be resolved as the release version.
+    tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
     tag="${tag#v}"
     printf '%s' "${tag:-0.1.0-dev}"
 }
