@@ -54,7 +54,7 @@ var javaInstallCmd = &cobra.Command{
 }
 
 func init() {
-	javaInstallCmd.Flags().IntVar(&javaInstallMajor, "major", 21, "Java major version (8, 17, 21, 25)")
+	javaInstallCmd.Flags().IntVar(&javaInstallMajor, "major", 21, "Java major version (8, 11, 17, 21, 25)")
 }
 
 var javaRemoveCmd = &cobra.Command{

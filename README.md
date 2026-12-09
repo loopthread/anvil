@@ -6,9 +6,9 @@
 
 A Prism Launcher-style manager for the **server** side of Minecraft.
 
-A shared Go core with a **Wails v3** desktop GUI and a **headless CLI** (Cobra).
-Manages vanilla, Fabric and Forge servers, Eclipse Temurin Java runtimes, and
-modpacks from Modrinth.
+A shared Go core with a **Wails v3** desktop GUI, a **Cobra** CLI, and a
+browser UI served by the headless build. Manages vanilla, Fabric, Quilt, Forge
+and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
 
 > **Early development:** Anvil is under active, fast-paced development and makes
 > no backwards-compatibility promises until the first release. APIs, data
@@ -18,7 +18,7 @@ modpacks from Modrinth.
 
 - **One core**: the GUI and CLI are thin adapters over the same `internal/core` code.
 - **Isolated instances**: each server has its own directory, config and port, and references a shared managed Java runtime.
-- **Loaders**: vanilla, Fabric and Forge (installed through their official installers).
+- **Loaders**: vanilla, Fabric, Quilt, Forge and NeoForge (installed through their official installers).
 - **No host Java needed**: Anvil downloads and manages its own Temurin JREs
   (Java 8, 11, 17, 21 and 25 as required), one stable runtime slot per major version.
 - **Current Minecraft versions**: the version list and required Java come from
@@ -45,13 +45,13 @@ modpacks from Modrinth.
 
 ```sh
 # CLI
-anvil instance list
-anvil java install --major 25
 anvil instance create --name myserver --mc 26.3 --loader vanilla --port 25565
-anvil instance start myserver        # foreground; Ctrl+C stops the server
+anvil instance list                  # the ID is printed by create and list
+anvil java install --major 25
+anvil instance start ID             # foreground; Ctrl+C stops the server
 
 # In another terminal: stop the same server
-anvil instance stop myserver
+anvil instance stop ID
 
 # GUI
 anvil        # desktop app
@@ -62,6 +62,7 @@ anvil gui    # same, explicit
 
 ```
 anvil [--data-dir PATH] version
+anvil gui
 anvil instance list
 anvil instance create --name N --mc V [--loader vanilla|fabric|quilt|forge|neoforge]
                       [--loader-version V] [--port N] [--memory MB]
@@ -103,7 +104,8 @@ The desktop app mirrors the CLI, organized in five sections:
   instance, then update/sync/export installed packs; import Prism instances or
   server pack zips.
 - **Java** — list, install, update and remove the Temurin JREs Anvil uses.
-- **Settings** — instance defaults, Java update checks and the data directory.
+- **Settings** — instance defaults, Java update checks, the data directory and
+  the web session (sign out).
 
 Long-running operations appear inline where they were started and in the
 activity dock in the bottom-right corner, with a cancel button.
@@ -140,7 +142,7 @@ same way: `docker run --rm -v anvil-data:/data anvil instance list`.
 Requirements:
 
 - Go 1.26 or newer
-- Node.js 22+ and pnpm (frontend)
+- Node.js 22+ and pnpm (CI uses Node 24 and pnpm 12)
 - The Wails v3 CLI (`wails3`) for dev builds and regenerating bindings
 
 ```sh
@@ -150,28 +152,36 @@ cd frontend && pnpm install && pnpm build && cd ..
 # Desktop (GUI + CLI)
 go build .
 
-# Headless server binary (CLI only, no GUI dependencies)
+# Headless server binary (CLI + web server, no GUI dependencies)
 go build -tags server -o anvil-server .
+
+# Headless server binary with the web UI embedded (single file)
+go build -tags server,web -o anvil-server .
 ```
 
 Or use the Wails task runner:
 
 ```sh
+task dev         # run the desktop app in development mode
 task build
 task build:server
+task build:web   # headless binary with the web UI embedded
 ```
 
 ## Data directory
 
-Defaults to the OS user data directory. Override with `--data-dir` or `ANVIL_DATA_DIR`.
+Defaults to the OS user data directory. Override with `--data-dir` or
+`ANVIL_DATA_DIR`, or change it in the GUI Settings (remembered for the next
+start).
 
 ```
 <data>/
+  config.toml           # app settings (defaults, update checks)
   anvil.db              # SQLite index (instances, mods, modpacks)
   instances/<id>/       # instance.toml + server/ (the Minecraft server root)
   java/runtimes/        # managed Temurin JREs, one slot per major version
   backups/<id>/         # world backup zips
-  cache/                # downloads and modpack exports
+  cache/                # downloads, modpack exports and web uploads
   run/<id>.json         # live process registry (PID, log path)
   logs/<id>.log         # persisted server console output
   web-token             # login token for the web UI (generated on first run)
@@ -180,8 +190,12 @@ Defaults to the OS user data directory. Override with `--data-dir` or `ANVIL_DAT
 ## Testing
 
 ```sh
-go test ./...
+go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...
 ```
+
+Plain `go test ./...` needs Wails' GTK/WebKit development libraries for the GUI
+service layer, which is why CI uses the server-tagged scope above. The frontend
+is checked by `pnpm build` (`vue-tsc` then Vite).
 
 ## License
 
