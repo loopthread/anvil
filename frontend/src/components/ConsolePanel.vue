@@ -167,6 +167,11 @@ watch(autoscroll, (on) => {
   if (on) scrollToBottom();
 });
 
+// Coming back from RCON re-creates the log element, so follow the tail again.
+watch(mode, (m) => {
+  if (m === "logs") scrollToBottom();
+});
+
 watch(
   () => `${visible.value.length}:${visible.value[visible.value.length - 1] ?? ""}`,
   () => {

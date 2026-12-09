@@ -78,7 +78,7 @@ async function copyId() {
     await navigator.clipboard.writeText(props.instance.ID);
     toast("Instance ID copied", "success");
   } catch {
-    toast(props.instance.ID, "info");
+    toast(`Instance ID: ${props.instance.ID}`, "info");
   }
 }
 
