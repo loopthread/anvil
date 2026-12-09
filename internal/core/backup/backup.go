@@ -108,6 +108,20 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 		rel  string
 		size int64
 	}
+	// Besides the default world directories, include the configured
+	// level-name: a server with level-name=survival keeps its world in
+	// survival/, survival_nether/ and survival_the_end/.
+	worlds := map[string]bool{"world": true, "world_nether": true, "world_the_end": true}
+	if data, err := os.ReadFile(filepath.Join(serverDir, "server.properties")); err == nil {
+		if level, ok := instance.ParseProperties(data).Get("level-name"); ok {
+			level = strings.TrimSpace(level)
+			if level != "" && !strings.ContainsAny(level, `/\`) {
+				worlds[level] = true
+				worlds[level+"_nether"] = true
+				worlds[level+"_the_end"] = true
+			}
+		}
+	}
 	var entries []entry
 	var total int64
 	task.Stage("Scanning server files")
@@ -129,7 +143,7 @@ func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err err
 			return nil
 		}
 		top := strings.SplitN(rel, "/", 2)[0]
-		include := strings.HasPrefix(top, "world")
+		include := worlds[top] || strings.HasPrefix(top, "world")
 		// include config files at root
 		if !include && !strings.Contains(rel, "/") {
 			base := filepath.Base(p)

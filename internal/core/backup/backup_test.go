@@ -122,6 +122,34 @@ func TestCreateAndList(t *testing.T) {
 	}
 }
 
+func TestCreateIncludesCustomLevelName(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "server.properties", "level-name=survival\n")
+	f.write(t, "survival/level.dat", "custom world")
+	f.write(t, "survival_nether/level.dat", "custom nether")
+	f.write(t, "survival_the_end/level.dat", "custom end")
+	f.write(t, "adventure/level.dat", "unrelated directory")
+
+	bk, err := f.manager.Create(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := zipEntries(t, bk.Path)
+	for rel, want := range map[string]string{
+		"survival/level.dat":         "custom world",
+		"survival_nether/level.dat":  "custom nether",
+		"survival_the_end/level.dat": "custom end",
+		"world/level.dat":            "world data",
+	} {
+		if entries[rel] != want {
+			t.Errorf("%s = %q, want %q", rel, entries[rel], want)
+		}
+	}
+	if _, ok := entries["adventure/level.dat"]; ok {
+		t.Error("a directory that is not a world should not be backed up")
+	}
+}
+
 func TestCreateNamesAreUnique(t *testing.T) {
 	f := newFixture(t)
 	first, err := f.manager.Create(context.Background(), f.id)
