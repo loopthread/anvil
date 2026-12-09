@@ -7,6 +7,7 @@ import { loadSettings, useSettings } from "../lib/settings";
 import { validateServerSettings } from "../lib/validate";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
+import MCVersionSelect from "./MCVersionSelect.vue";
 import Modal from "./Modal.vue";
 import TaskProgress from "./TaskProgress.vue";
 
@@ -98,23 +99,10 @@ async function submit() {
       </label>
 
       <div class="grid">
-        <label class="field">
+        <div class="field">
           <span>Minecraft version</span>
-          <input
-            v-model="form.mc"
-            list="mc-versions"
-            :placeholder="store.mcVersionsLoading ? 'Loading versions…' : 'e.g. 26.3'"
-          />
-          <datalist id="mc-versions">
-            <option v-for="v in store.mcVersions" :key="v" :value="v" />
-          </datalist>
-          <span v-if="store.mcVersions.length" class="tiny muted">
-            Latest release: {{ store.mcVersions[0] }}
-          </span>
-          <span v-else-if="store.mcVersionsError" class="tiny danger-text">
-            Couldn't load Mojang's version list. Type the version manually.
-          </span>
-        </label>
+          <MCVersionSelect v-model="form.mc" />
+        </div>
         <label class="field">
           <span>Loader</span>
           <select v-model="form.loader">

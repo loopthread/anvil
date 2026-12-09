@@ -26,6 +26,7 @@ interface StoreState {
   loading: boolean;
   error: string;
   mcVersions: string[];
+  mcSnapshots: string[];
   mcVersionsLoading: boolean;
   mcVersionsError: string;
 }
@@ -38,6 +39,7 @@ const state = reactive<StoreState>({
   loading: true,
   error: "",
   mcVersions: [],
+  mcSnapshots: [],
   mcVersionsLoading: false,
   mcVersionsError: "",
 });
@@ -155,7 +157,10 @@ export function loadMCVersions(force = false): Promise<void> {
   mcVersionsPromise = (async () => {
     try {
       const list = (await InstanceService.MCVersions()) ?? [];
+      // Both lists keep Mojang's order (newest first). Releases drive the
+      // default pickers; snapshots are opt-in.
       state.mcVersions = list.filter((v) => v.Type === "release").map((v) => v.ID);
+      state.mcSnapshots = list.filter((v) => v.Type === "snapshot").map((v) => v.ID);
       state.mcVersionsError = "";
     } catch (e) {
       state.mcVersionsError = errorMessage(e);

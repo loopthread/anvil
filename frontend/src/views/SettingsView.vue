@@ -3,13 +3,13 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { Clipboard } from "@wailsio/runtime";
 import { errorMessage } from "../lib/api";
 import { loadSettings, pickDataDir, saveSettings, setDataDir, useSettings } from "../lib/settings";
-import { loadMCVersions, useInstanceStore } from "../lib/store";
+import { loadMCVersions } from "../lib/store";
 import { clearJavaUpdates, startJavaUpdateChecks, stopJavaUpdateChecks } from "../lib/javaUpdates";
 import { toast } from "../lib/toast";
 import Icon from "../components/Icon.vue";
+import MCVersionSelect from "../components/MCVersionSelect.vue";
 
 const settings = useSettings();
-const store = useInstanceStore();
 const form = reactive({ ...settings.values });
 const saving = ref(false);
 const dirDraft = ref("");
@@ -124,17 +124,10 @@ onMounted(() => {
             <option v-for="l in loaders" :key="l.value" :value="l.value">{{ l.label }}</option>
           </select>
         </label>
-        <label class="field">
+        <div class="field">
           <span>Minecraft version</span>
-          <input
-            v-model="form.DefaultMCVersion"
-            list="settings-mc-versions"
-            placeholder="Latest release"
-          />
-          <datalist id="settings-mc-versions">
-            <option v-for="v in store.mcVersions" :key="v" :value="v" />
-          </datalist>
-        </label>
+          <MCVersionSelect v-model="form.DefaultMCVersion" />
+        </div>
       </div>
     </section>
 
