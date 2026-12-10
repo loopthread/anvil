@@ -86,29 +86,6 @@ CREATE TABLE IF NOT EXISTS installed_mods (
 	size INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS java_runtimes (
-	id TEXT PRIMARY KEY,
-	vendor TEXT NOT NULL,
-	version TEXT NOT NULL,
-	major INTEGER NOT NULL,
-	arch TEXT NOT NULL,
-	path TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS modpacks (
-	id TEXT PRIMARY KEY,
-	provider TEXT NOT NULL,
-	project_id TEXT NOT NULL,
-	version_id TEXT NOT NULL,
-	name TEXT NOT NULL,
-	mc_version TEXT NOT NULL,
-	loader TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS download_cache (
-	sha256 TEXT PRIMARY KEY,
-	path TEXT NOT NULL,
-	size INTEGER NOT NULL,
-	created_at TEXT NOT NULL
-);
 `
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)

@@ -32,14 +32,13 @@ type ProcessInfo struct {
 }
 
 type StartSpec struct {
-	InstanceID  string
-	WorkDir     string
-	Command     []string // full command; if empty use JavaPath+Args
-	JavaPath    string
-	Args        []string
-	AutoRestart bool
-	RCONPort    int
-	RCONPass    string
+	InstanceID string
+	WorkDir    string
+	Command    []string // full command; if empty use JavaPath+Args
+	JavaPath   string
+	Args       []string
+	RCONPort   int
+	RCONPass   string
 }
 
 type managed struct {
@@ -196,11 +195,6 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		// write crash report on abnormal exit
 		if exitCode != 0 {
 			p.writeCrashLog(spec.WorkDir)
-		}
-		// auto restart
-		if spec.AutoRestart && exitCode != 0 {
-			time.Sleep(5 * time.Second)
-			_ = m.Start(context.Background(), spec)
 		}
 	}()
 

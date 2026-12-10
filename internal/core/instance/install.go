@@ -24,7 +24,7 @@ import (
 
 func InstallServer(ctx context.Context, cache *jarcache.Cache, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	var err error
-	if loaderVersion, err = ResolveLoaderVersion(loader, mcVersion, loaderVersion); err != nil {
+	if loaderVersion, err = ResolveLoaderVersion(ctx, loader, mcVersion, loaderVersion); err != nil {
 		return err
 	}
 	switch loader {
@@ -63,7 +63,7 @@ func installerJar(ctx context.Context, cache *jarcache.Cache, key, serverDir, na
 
 // ResolveLoaderVersion returns the requested loader version, or the latest
 // one when lv is empty. Vanilla has no loader version.
-func ResolveLoaderVersion(loader LoaderKind, mcVersion, lv string) (string, error) {
+func ResolveLoaderVersion(ctx context.Context, loader LoaderKind, mcVersion, lv string) (string, error) {
 	if lv != "" {
 		if loader == LoaderNeoForge {
 			lv = normalizeNeoForgeVersion(mcVersion, lv)
@@ -72,13 +72,13 @@ func ResolveLoaderVersion(loader LoaderKind, mcVersion, lv string) (string, erro
 	}
 	switch loader {
 	case LoaderFabric:
-		return LatestFabricLoader(mcVersion)
+		return LatestFabricLoader(ctx, mcVersion)
 	case LoaderQuilt:
-		return LatestQuiltLoader(mcVersion)
+		return LatestQuiltLoader(ctx, mcVersion)
 	case LoaderForge:
-		return latestForgeVersion(mcVersion)
+		return latestForgeVersion(ctx, mcVersion)
 	case LoaderNeoForge:
-		return latestNeoForgeVersion(mcVersion)
+		return latestNeoForgeVersion(ctx, mcVersion)
 	}
 	return "", nil
 }
@@ -144,7 +144,7 @@ func installVanilla(ctx context.Context, cache *jarcache.Cache, serverDir, mcVer
 
 func installFabric(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	// latest installer version
-	instVer, err := latestFabricInstaller()
+	instVer, err := latestFabricInstaller(ctx)
 	if err != nil {
 		return err
 	}
@@ -168,7 +168,7 @@ func installFabric(ctx context.Context, cache *jarcache.Cache, serverDir, mcVers
 }
 
 func installQuilt(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
-	installerURL, err := latestQuiltInstaller()
+	installerURL, err := latestQuiltInstaller(ctx)
 	if err != nil {
 		return err
 	}
@@ -241,14 +241,14 @@ func tailText(s string, max int) string {
 	return "…" + s[len(s)-max:]
 }
 
-func LatestFabricLoader(mcVersion string) (string, error) {
+func LatestFabricLoader(ctx context.Context, mcVersion string) (string, error) {
 	var loaders []struct {
 		Loader struct {
 			Version string `json:"version"`
 			Stable  bool   `json:"stable"`
 		} `json:"loader"`
 	}
-	if err := fetchJSON("https://meta.fabricmc.net/v2/versions/loader/"+mcVersion, &loaders); err != nil {
+	if err := fetchJSON(ctx, "https://meta.fabricmc.net/v2/versions/loader/"+mcVersion, &loaders); err != nil {
 		return "", err
 	}
 	for _, l := range loaders {
@@ -262,12 +262,12 @@ func LatestFabricLoader(mcVersion string) (string, error) {
 	return "", fmt.Errorf("no fabric loader for %s", mcVersion)
 }
 
-func latestFabricInstaller() (string, error) {
+func latestFabricInstaller(ctx context.Context) (string, error) {
 	var installers []struct {
 		Version string `json:"version"`
 		Stable  bool   `json:"stable"`
 	}
-	if err := fetchJSON("https://meta.fabricmc.net/v2/versions/installer", &installers); err != nil {
+	if err := fetchJSON(ctx, "https://meta.fabricmc.net/v2/versions/installer", &installers); err != nil {
 		return "", err
 	}
 	for _, i := range installers {
@@ -281,11 +281,11 @@ func latestFabricInstaller() (string, error) {
 	return "", fmt.Errorf("no fabric installer")
 }
 
-func latestForgeVersion(mcVersion string) (string, error) {
+func latestForgeVersion(ctx context.Context, mcVersion string) (string, error) {
 	var promo struct {
 		Promos map[string]string `json:"promos"`
 	}
-	if err := fetchJSON("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json", &promo); err != nil {
+	if err := fetchJSON(ctx, "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json", &promo); err != nil {
 		return "", err
 	}
 	if v, ok := promo.Promos[mcVersion+"-recommended"]; ok {
@@ -297,13 +297,13 @@ func latestForgeVersion(mcVersion string) (string, error) {
 	return "", fmt.Errorf("no forge version for %s", mcVersion)
 }
 
-func LatestQuiltLoader(mcVersion string) (string, error) {
+func LatestQuiltLoader(ctx context.Context, mcVersion string) (string, error) {
 	var entries []struct {
 		Loader struct {
 			Version string `json:"version"`
 		} `json:"loader"`
 	}
-	if err := fetchJSON("https://meta.quiltmc.org/v3/versions/loader/"+mcVersion, &entries); err != nil {
+	if err := fetchJSON(ctx, "https://meta.quiltmc.org/v3/versions/loader/"+mcVersion, &entries); err != nil {
 		return "", err
 	}
 	best := ""
@@ -332,12 +332,12 @@ func preferLoaderVersion(a, b string) bool {
 	return cmpVersion(a, b) > 0
 }
 
-func latestQuiltInstaller() (string, error) {
+func latestQuiltInstaller(ctx context.Context) (string, error) {
 	var installers []struct {
 		Version string `json:"version"`
 		URL     string `json:"url"`
 	}
-	if err := fetchJSON("https://meta.quiltmc.org/v3/versions/installer", &installers); err != nil {
+	if err := fetchJSON(ctx, "https://meta.quiltmc.org/v3/versions/installer", &installers); err != nil {
 		return "", err
 	}
 	for _, i := range installers {
@@ -383,12 +383,12 @@ func normalizeNeoForgeVersion(mcVersion, v string) string {
 	return v
 }
 
-func latestNeoForgeVersion(mcVersion string) (string, error) {
+func latestNeoForgeVersion(ctx context.Context, mcVersion string) (string, error) {
 	artifact, prefix := neoforgeArtifact(mcVersion)
 	var meta struct {
 		Versions []string `json:"versions"`
 	}
-	if err := fetchJSON("https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"+artifact, &meta); err != nil {
+	if err := fetchJSON(ctx, "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"+artifact, &meta); err != nil {
 		return "", err
 	}
 	best := ""
@@ -406,10 +406,10 @@ func latestNeoForgeVersion(mcVersion string) (string, error) {
 	return best, nil
 }
 
-// fetchJSON GETs url and decodes its JSON body. It is used by the small
-// metadata lookups that have no caller context.
-func fetchJSON(url string, out any) error {
-	req, err := httpx.NewRequest(context.Background(), http.MethodGet, url, nil)
+// fetchJSON GETs url and decodes its JSON body. The metadata lookups use the
+// caller's context, so cancelling an install stops them too.
+func fetchJSON(ctx context.Context, url string, out any) error {
+	req, err := httpx.NewRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}

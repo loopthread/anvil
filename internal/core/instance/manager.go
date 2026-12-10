@@ -30,7 +30,6 @@ type CreateRequest struct {
 	LoaderVersion     string
 	Port              int
 	MemoryMB          int
-	AutoRestart       bool
 	SkipServerInstall bool
 	AcceptEULA        bool
 	// DisableRCON turns off the instance's RCON console; the zero value keeps
@@ -169,7 +168,7 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	}
 
 	// resolve loader version
-	lv, err := ResolveLoaderVersion(req.Loader, req.MCVersion, req.LoaderVersion)
+	lv, err := ResolveLoaderVersion(ctx, req.Loader, req.MCVersion, req.LoaderVersion)
 	if err != nil {
 		return Instance{}, err
 	}
@@ -308,11 +307,10 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 		return err
 	}
 	spec := serverproc.StartSpec{
-		InstanceID:  id,
-		WorkDir:     serverDir,
-		AutoRestart: false,
-		RCONPort:    in.RCONPort,
-		RCONPass:    in.RCONPassword,
+		InstanceID: id,
+		WorkDir:    serverDir,
+		RCONPort:   in.RCONPort,
+		RCONPass:   in.RCONPassword,
 	}
 	switch in.Loader {
 	case LoaderVanilla:

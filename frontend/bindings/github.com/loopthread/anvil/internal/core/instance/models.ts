@@ -8,7 +8,6 @@ export interface CreateRequest {
     "LoaderVersion": string;
     "Port": number;
     "MemoryMB": number;
-    "AutoRestart": boolean;
     "SkipServerInstall": boolean;
     "AcceptEULA": boolean;
 
