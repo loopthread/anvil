@@ -163,6 +163,29 @@ onMounted(() => {
 
     <section class="card card-pad section">
       <div class="section-head">
+        <span class="section-icon"><Icon name="archive" :size="16" /></span>
+        <div>
+          <h2>Download cache</h2>
+          <p class="muted small">
+            A server jar or loader installer is downloaded once and reused by every instance of the
+            same version.
+          </p>
+        </div>
+      </div>
+      <div class="grid">
+        <label class="field">
+          <span>Cache size (MB)</span>
+          <input v-model.number="form.JarCacheMB" type="number" min="1" max="51200" step="256" />
+        </label>
+      </div>
+      <p class="tiny muted">
+        The least recently used files are removed when the cache grows past this size. The cache
+        lives under <span class="mono">cache/jars</span> in the data directory.
+      </p>
+    </section>
+
+    <section class="card card-pad section">
+      <div class="section-head">
         <span class="section-icon"><Icon name="refresh" :size="16" /></span>
         <div>
           <h2>Updates</h2>

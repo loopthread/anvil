@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCopyFile(t *testing.T) {
@@ -90,5 +91,49 @@ func TestWriteFileAtomic(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Name() != "config.toml" {
 		t.Fatalf("temporary files left behind: %v", entries)
+	}
+}
+
+func TestSweepRemovesOnlyOldEntries(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * time.Hour)
+
+	for _, name := range []string{"old.bin", "new.bin"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"old-dir", "new-dir"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, "f"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"old.bin", "old-dir"} {
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if removed := Sweep(dir, time.Hour); removed != 2 {
+		t.Fatalf("removed = %d, want 2", removed)
+	}
+	for _, name := range []string{"old.bin", "old-dir"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s should have been removed", name)
+		}
+	}
+	for _, name := range []string{"new.bin", "new-dir"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s should have been kept: %v", name, err)
+		}
+	}
+}
+
+func TestSweepMissingDirIsQuiet(t *testing.T) {
+	if removed := Sweep(filepath.Join(t.TempDir(), "nope"), time.Hour); removed != 0 {
+		t.Fatalf("removed = %d, want 0", removed)
 	}
 }

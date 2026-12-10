@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/loopthread/anvil/internal/core/events"
+	"github.com/loopthread/anvil/internal/core/fsutil"
 	"github.com/loopthread/anvil/internal/core/progress"
 	"github.com/loopthread/anvil/internal/gui/services"
 	"github.com/loopthread/anvil/internal/state"
@@ -49,6 +50,10 @@ const (
 	sessionCookie = "anvil_web"
 	indexFile     = "index.html"
 	tokenLifetime = 30 * 24 * time.Hour
+	// uploadTTL is how long a browser upload is kept. The web picker hands its
+	// paths to the frontend, which inspects and imports them right away, so a
+	// day is generous; anything older is a cancelled flow and is reclaimed.
+	uploadTTL = 24 * time.Hour
 )
 
 // Server serves the frontend and the service bridge.
@@ -100,7 +105,19 @@ func newServer(token string, assets fs.FS, services map[string]any, bus *events.
 	marker := []byte("</head>")
 	inject := []byte("<script>window.__ANVIL_WEB__ = true;</script>\n")
 	s.index = bytes.Replace(idx, marker, append(inject, marker...), 1)
+	// Drop uploads left behind by an earlier run before serving.
+	s.sweepUploads()
 	return s, nil
+}
+
+// sweepUploads reclaims browser uploads that were never consumed. The frontend
+// uploads a file, inspects it and imports it; a cancelled flow leaves the file
+// behind, at up to the request limit each.
+func (s *Server) sweepUploads() {
+	if s.uploadDir == "" {
+		return
+	}
+	fsutil.Sweep(s.uploadDir, uploadTTL)
 }
 
 // webServices returns the service instances exposed to the web frontend. Keep

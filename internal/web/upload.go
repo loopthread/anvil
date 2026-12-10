@@ -30,6 +30,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Reclaim uploads from earlier sessions on the way in, so a long-running
+	// server does not accumulate them until it restarts.
+	s.sweepUploads()
 	// One directory per request keeps the original file names (mods are
 	// identified by them) while avoiding collisions between uploads.
 	dir, err := os.MkdirTemp(s.uploadDir, "upload-")

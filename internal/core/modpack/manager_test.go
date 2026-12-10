@@ -40,7 +40,7 @@ func newPackFixture(t *testing.T) *packFixture {
 	ev := events.New()
 	prog := progress.NewManager(ev)
 	proc := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
-	inst := instance.NewManager(paths, db, nil, proc, prog)
+	inst := instance.NewManager(paths, db, nil, proc, prog, nil)
 	id := "pack-test"
 	if err := inst.Repo().Create(instance.Instance{
 		ID: id, Name: "Pack Test", MCVersion: "1.20.1", Loader: instance.LoaderFabric,

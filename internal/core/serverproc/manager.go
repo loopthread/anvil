@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,7 @@ type managed struct {
 	logs      *ringBuffer
 	logPath   string
 	logFile   *os.File
+	logSize   int64
 	logMu     sync.Mutex
 	mu        sync.Mutex
 }
@@ -126,6 +128,9 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 		if f, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			p.logFile = f
+			if fi, statErr := f.Stat(); statErr == nil {
+				p.logSize = fi.Size()
+			}
 		}
 	}
 	m.processes[spec.InstanceID] = p
@@ -190,15 +195,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) error {
 		}
 		// write crash report on abnormal exit
 		if exitCode != 0 {
-			ts := time.Now().UTC().Format("20060102-150405")
-			crashPath := filepath.Join(spec.WorkDir, "crash-"+ts+".log")
-			lines := p.logs.last(200)
-			var b strings.Builder
-			for _, l := range lines {
-				b.WriteString(l)
-				b.WriteString("\n")
-			}
-			_ = os.WriteFile(crashPath, []byte(b.String()), 0o644)
+			p.writeCrashLog(spec.WorkDir)
 		}
 		// auto restart
 		if spec.AutoRestart && exitCode != 0 {
@@ -214,12 +211,44 @@ func (m *Manager) logLine(p *managed, line string) {
 	p.logs.add(line)
 	p.logMu.Lock()
 	if p.logFile != nil {
-		_, _ = p.logFile.WriteString(line + "\n")
+		if n, err := p.logFile.WriteString(line + "\n"); err == nil {
+			p.logSize += int64(n)
+			if p.logSize >= maxLogFileSize {
+				p.rotateLogLocked()
+			}
+		}
 	}
 	p.logMu.Unlock()
 	if m.events != nil {
 		m.events.Publish("instance.log."+p.spec.InstanceID, line)
 	}
+}
+
+// rotateLogLocked moves the current log aside and starts a fresh one, keeping
+// a single previous generation. Rotation happens while the server runs: a
+// server that stays up for weeks must not grow its log without bound.
+func (p *managed) rotateLogLocked() {
+	if p.logFile == nil || p.logPath == "" {
+		return
+	}
+	_ = p.logFile.Close()
+	p.logFile = nil
+	prev := p.logPath + ".1"
+	// A leftover target would block the rename on Windows.
+	_ = os.Remove(prev)
+	if err := os.Rename(p.logPath, prev); err != nil {
+		// Could not rotate: keep appending rather than lose the output.
+		if f, openErr := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); openErr == nil {
+			p.logFile = f
+		}
+		return
+	}
+	f, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	p.logFile = f
+	p.logSize = 0
 }
 
 // lineSink turns a byte stream into log lines. os/exec drains it before Wait
@@ -278,6 +307,76 @@ func (p *managed) closeLog() {
 	if p.logFile != nil {
 		_ = p.logFile.Close()
 		p.logFile = nil
+	}
+}
+
+// maxCrashLogs bounds the crash reports Anvil keeps per instance. A server
+// that crashes in a restart loop would otherwise fill the disk with them.
+const maxCrashLogs = 10
+
+// writeCrashLog saves the tail of the console output of a server that exited
+// abnormally, then prunes older reports.
+func (p *managed) writeCrashLog(dir string) {
+	lines := p.logs.last(200)
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(l)
+		b.WriteString("\n")
+	}
+	ts := time.Now().UTC().Format("20060102-150405")
+	for i := 1; i <= 20; i++ {
+		name := "crash-" + ts + ".log"
+		if i > 1 {
+			name = fmt.Sprintf("crash-%s-%d.log", ts, i)
+		}
+		path := filepath.Join(dir, name)
+		// O_EXCL keeps two crashes in the same second from overwriting
+		// each other's report.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			if os.IsExist(err) {
+				continue
+			}
+			return
+		}
+		_, _ = f.WriteString(b.String())
+		_ = f.Close()
+		break
+	}
+	pruneCrashLogs(dir, maxCrashLogs)
+}
+
+// pruneCrashLogs deletes the oldest crash reports in dir beyond keep.
+func pruneCrashLogs(dir string, keep int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type report struct {
+		path string
+		mod  time.Time
+	}
+	var reports []report
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "crash-") || !strings.HasSuffix(name, ".log") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		reports = append(reports, report{path: filepath.Join(dir, name), mod: info.ModTime()})
+	}
+	if len(reports) <= keep {
+		return
+	}
+	sort.Slice(reports, func(i, j int) bool { return reports[i].mod.Before(reports[j].mod) })
+	for _, old := range reports[:len(reports)-keep] {
+		_ = os.Remove(old.path)
 	}
 }
 

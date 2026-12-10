@@ -17,6 +17,9 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if !s.CheckAppUpdates || s.UpdateChannel != "stable" {
 		t.Fatalf("unexpected update defaults: %+v", s)
 	}
+	if s.JarCacheMB != DefaultJarCacheMB {
+		t.Fatalf("JarCacheMB = %d, want the default %d", s.JarCacheMB, DefaultJarCacheMB)
+	}
 }
 
 func TestRoundTrip(t *testing.T) {
@@ -26,6 +29,7 @@ func TestRoundTrip(t *testing.T) {
 		DefaultMemoryMB:  4096,
 		DefaultLoader:    "fabric",
 		DefaultMCVersion: `1.21.1 "quoted"`,
+		JarCacheMB:       512,
 		CheckJavaUpdates: false,
 		CheckAppUpdates:  false,
 		UpdateChannel:    "unstable",

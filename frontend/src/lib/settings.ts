@@ -9,6 +9,7 @@ export function settingsDefaults(): AnvilSettings {
     DefaultMemoryMB: 2048,
     DefaultLoader: "vanilla",
     DefaultMCVersion: "",
+    JarCacheMB: 2048,
     CheckJavaUpdates: true,
     CheckAppUpdates: true,
     UpdateChannel: "stable",

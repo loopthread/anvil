@@ -39,7 +39,7 @@ func newFixture(t *testing.T) *fixture {
 	ev := events.New()
 	prog := progress.NewManager(ev)
 	proc := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
-	inst := instance.NewManager(paths, db, nil, proc, prog)
+	inst := instance.NewManager(paths, db, nil, proc, prog, nil)
 	id := "test-server"
 	if err := inst.Repo().Create(instance.Instance{
 		ID: id, Name: "Test Server", MCVersion: "1.20.1", Loader: instance.LoaderVanilla,
@@ -193,15 +193,80 @@ func TestRestore(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.serverDir, "world", "extra.dat")); !os.IsNotExist(err) {
 		t.Fatal("a file created after the backup survived the restore")
 	}
-}
-
-func TestRemoveBackedUpPathsRejectsEscapes(t *testing.T) {
-	zipPath := filepath.Join(t.TempDir(), "evil.zip")
-	f, err := os.Create(zipPath)
+	// Everything the backup does not cover stays as it was: a restore must not
+	// quietly unship a modded server.
+	if _, err := os.Stat(filepath.Join(f.serverDir, "mods", "unrelated.jar")); err != nil {
+		t.Fatalf("mods/unrelated.jar did not survive the restore: %v", err)
+	}
+	// The restore takes a safety copy of what it replaced.
+	list, err := f.manager.List(f.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	zw := zip.NewWriter(f)
+	if len(list) != 2 {
+		t.Fatalf("backups after restore = %d, want the original plus a pre-restore one", len(list))
+	}
+}
+
+func TestRestoreLeavesNoStagingDirs(t *testing.T) {
+	f := newFixture(t)
+	bk, err := f.manager.Create(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Restore(context.Background(), f.id, bk.Path); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(f.serverDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != "server" {
+			t.Errorf("restore left %q behind in the instance directory", e.Name())
+		}
+	}
+}
+
+// A restore that fails must leave the live server directory exactly as it was.
+func TestRestoreFailureKeepsCurrentWorld(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "world/level.dat", "current world")
+
+	notAZip := filepath.Join(t.TempDir(), "broken.zip")
+	if err := os.WriteFile(notAZip, []byte("this is not a zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Restore(context.Background(), f.id, notAZip); err == nil {
+		t.Fatal("restoring a non-archive should fail")
+	}
+	data, err := os.ReadFile(filepath.Join(f.serverDir, "world", "level.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "current world" {
+		t.Fatalf("a failed restore changed the world: %q", data)
+	}
+	// Nothing was replaced, so no safety copy was needed either.
+	list, err := f.manager.List(f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("a failed restore left %d backups behind", len(list))
+	}
+}
+
+func TestRestoreRejectsEscapingArchive(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "world/level.dat", "current world")
+
+	zipPath := filepath.Join(t.TempDir(), "evil.zip")
+	zf, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(zf)
 	w, err := zw.Create("../outside.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -212,11 +277,115 @@ func TestRemoveBackedUpPathsRejectsEscapes(t *testing.T) {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Close(); err != nil {
+	if err := zf.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeBackedUpPaths(zipPath, t.TempDir()); err == nil {
+
+	if err := f.manager.Restore(context.Background(), f.id, zipPath); err == nil {
 		t.Fatal("an entry escaping the root should be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.serverDir), "outside.txt")); !os.IsNotExist(err) {
+		t.Fatal("an escaping archive wrote outside the server directory")
+	}
+	data, err := os.ReadFile(filepath.Join(f.serverDir, "world", "level.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "current world" {
+		t.Fatalf("a rejected restore changed the world: %q", data)
+	}
+}
+
+// A backup that does not carry server.properties must not replace the live one:
+// restoring an old or foreign archive should not strip a server's config.
+func TestRestoreLeavesConfigWhenBackupLacksIt(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "server.properties", "level-name=world\ndifficulty=hard\n")
+	f.write(t, "mods/keep.jar", "mod")
+
+	zipPath := filepath.Join(t.TempDir(), "world-only.zip")
+	zf, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(zf)
+	w, err := zw.Create("world/level.dat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("restored world")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.manager.Restore(context.Background(), f.id, zipPath); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(f.serverDir, "server.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "level-name=world\ndifficulty=hard\n" {
+		t.Fatalf("server.properties was rewritten by a backup that lacks it:\n%s", data)
+	}
+	if _, err := os.Stat(filepath.Join(f.serverDir, "mods", "keep.jar")); err != nil {
+		t.Fatalf("mods were not preserved: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(f.serverDir, "world", "level.dat")); string(got) != "restored world" {
+		t.Fatalf("world/level.dat = %q", got)
+	}
+}
+
+func TestPruneKeepsNewest(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	paths := make([]string, 0, 4)
+	for i := 0; i < 4; i++ {
+		bk, err := f.manager.Create(ctx, f.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Order the backups explicitly: several created in the same test can
+		// share a timestamp second.
+		at := time.Now().Add(time.Duration(i-4) * time.Hour)
+		if err := os.Chtimes(bk.Path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, bk.Path)
+	}
+	f.manager.prune(f.id, 2)
+	for i, path := range paths {
+		_, err := os.Stat(path)
+		if i < 2 && err == nil {
+			t.Errorf("backup %d should have been pruned", i)
+		}
+		if i >= 2 && err != nil {
+			t.Errorf("backup %d should have been kept: %v", i, err)
+		}
+	}
+}
+
+func TestCreateAppliesRetention(t *testing.T) {
+	f := newFixture(t)
+	if err := f.instances.SetBackupKeep(f.id, 2); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := f.manager.Create(context.Background(), f.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := f.manager.List(f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("retention kept %d backups, want 2", len(list))
 	}
 }
 

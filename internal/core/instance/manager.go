@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/loopthread/anvil/internal/core/config"
+	"github.com/loopthread/anvil/internal/core/jarcache"
 	"github.com/loopthread/anvil/internal/core/java"
 	"github.com/loopthread/anvil/internal/core/progress"
 	"github.com/loopthread/anvil/internal/core/rcon"
@@ -30,6 +31,7 @@ type CreateRequest struct {
 	MemoryMB           int
 	AutoRestart        bool
 	SkipServerInstall  bool
+	AcceptEULA         bool
 	ModpackID          string
 	ModpackVersion     string
 	ModpackName        string
@@ -42,10 +44,12 @@ type Manager struct {
 	Java     *java.Manager
 	Proc     *serverproc.Manager
 	Progress *progress.Manager
+	// Cache shares downloaded server jars and installers; nil disables it.
+	Cache *jarcache.Cache
 }
 
-func NewManager(paths config.Paths, db *sql.DB, j *java.Manager, p *serverproc.Manager, prog *progress.Manager) *Manager {
-	return &Manager{Paths: paths, DB: db, Java: j, Proc: p, Progress: prog}
+func NewManager(paths config.Paths, db *sql.DB, j *java.Manager, p *serverproc.Manager, prog *progress.Manager, cache *jarcache.Cache) *Manager {
+	return &Manager{Paths: paths, DB: db, Java: j, Proc: p, Progress: prog, Cache: cache}
 }
 
 func (m *Manager) Repo() *Repository { return NewRepository(m.DB) }
@@ -167,7 +171,7 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	}
 
 	if !req.SkipServerInstall {
-		if err := InstallServer(ctx, req.Loader, serverDir, req.MCVersion, lv, rt, task); err != nil {
+		if err := InstallServer(ctx, m.Cache, req.Loader, serverDir, req.MCVersion, lv, rt, task); err != nil {
 			return Instance{}, fmt.Errorf("install server: %w", err)
 		}
 	}
@@ -187,12 +191,18 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 		RCONPort:           req.Port + 10, // RCON conventionally sits 10 above the game port (25565 -> 25575)
 		RCONPassword:       rconPass,
 		MemoryMB:           req.MemoryMB,
+		BackupKeep:         DefaultBackupKeep,
 		ModpackID:          req.ModpackID,
 		ModpackVersion:     req.ModpackVersion,
 		ModpackName:        req.ModpackName,
 		ModpackVersionName: req.ModpackVersionName,
 		CreatedAt:          time.Now().UTC(),
 		UpdatedAt:          time.Now().UTC(),
+	}
+	// Acceptance is only ever recorded because the caller said the operator
+	// accepted it; Anvil never assumes consent.
+	if req.AcceptEULA {
+		in.EULAAcceptedAt = time.Now().UTC().Truncate(time.Second)
 	}
 	if err := m.Repo().Create(in); err != nil {
 		return Instance{}, err
@@ -203,6 +213,12 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 	if err := WriteServerProperties(serverDir, in); err != nil {
 		_ = m.Repo().Delete(in.ID)
 		return Instance{}, fmt.Errorf("write server.properties: %w", err)
+	}
+	// eula.txt states the operator's decision explicitly instead of leaving
+	// the server to prompt for it on a first run Anvil would not survive.
+	if err := WriteEULA(serverDir, !in.EULAAcceptedAt.IsZero()); err != nil {
+		_ = m.Repo().Delete(in.ID)
+		return Instance{}, fmt.Errorf("write eula.txt: %w", err)
 	}
 	if err := WriteInstanceToml(filepath.Join(instDir, "instance.toml"), in); err != nil {
 		_ = m.Repo().Delete(in.ID)
@@ -233,16 +249,59 @@ func (m *Manager) checkPortConflict(gamePort, rconPort int) error {
 	return nil
 }
 
+// ensureEULA reports whether the operator accepted the Minecraft EULA, and
+// records it when the acceptance exists only in eula.txt (a hand-edited file,
+// or one written by an older build). Anvil never assumes consent on its own.
+func (m *Manager) ensureEULA(in Instance, serverDir string) error {
+	if !in.EULAAcceptedAt.IsZero() {
+		return nil
+	}
+	if !EULAFileAccepted(serverDir) {
+		return fmt.Errorf("%w: accept it for this instance (in Anvil, or with `anvil instance accept-eula %s`) before starting; see %s", ErrEULANotAccepted, in.ID, EULAURL)
+	}
+	return m.Repo().AcceptEULA(in.ID, time.Now().UTC().Truncate(time.Second))
+}
+
+// AcceptEULA records that the operator accepted the Minecraft EULA for an
+// instance and writes eula.txt, which is what the server itself checks. It is
+// idempotent: the original acceptance time is kept.
+func (m *Manager) AcceptEULA(id string) (Instance, error) {
+	in, err := m.Get(id)
+	if err != nil {
+		return Instance{}, err
+	}
+	if !in.EULAAcceptedAt.IsZero() {
+		return in, nil
+	}
+	serverDir := filepath.Join(m.Paths.Instances, id, "server")
+	if err := os.MkdirAll(serverDir, 0o755); err != nil {
+		return Instance{}, err
+	}
+	if err := WriteEULA(serverDir, true); err != nil {
+		return Instance{}, fmt.Errorf("write eula.txt: %w", err)
+	}
+	accepted := time.Now().UTC().Truncate(time.Second)
+	if err := m.Repo().AcceptEULA(id, accepted); err != nil {
+		return Instance{}, err
+	}
+	in.EULAAcceptedAt = accepted
+	in.UpdatedAt = accepted
+	return in, nil
+}
+
 func (m *Manager) Start(ctx context.Context, id string) error {
 	in, err := m.Get(id)
 	if err != nil {
+		return err
+	}
+	serverDir := filepath.Join(m.Paths.Instances, id, "server")
+	if err := m.ensureEULA(in, serverDir); err != nil {
 		return err
 	}
 	rt, err := m.javaRuntime(in.JavaID)
 	if err != nil {
 		return err
 	}
-	serverDir := filepath.Join(m.Paths.Instances, id, "server")
 	spec := serverproc.StartSpec{
 		InstanceID:  id,
 		WorkDir:     serverDir,
@@ -535,6 +594,15 @@ func (m *Manager) LogsFiltered(id, query string, n int) []string {
 
 func (m *Manager) SetBackupInterval(id string, hours int) error {
 	return m.Repo().SetBackupInterval(id, hours)
+}
+
+// SetBackupKeep records how many backups retention keeps for an instance.
+// Negative values are treated as "keep everything".
+func (m *Manager) SetBackupKeep(id string, keep int) error {
+	if keep < 0 {
+		keep = 0
+	}
+	return m.Repo().SetBackupKeep(id, keep)
 }
 
 // ---- Crash reports ----

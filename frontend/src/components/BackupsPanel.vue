@@ -16,6 +16,7 @@ const store = useInstanceStore();
 const backups = ref<Backup[]>([]);
 const crashes = ref<string[]>([]);
 const intervalHours = ref(0);
+const keep = ref(10);
 const loading = ref(false);
 const busy = ref("");
 const error = ref("");
@@ -27,6 +28,7 @@ const crashLoading = ref(false);
 
 const instance = computed(() => store.instances.find((i) => i.ID === props.instanceId));
 const savedInterval = computed(() => instance.value?.BackupIntervalHours ?? 0);
+const savedKeep = computed(() => instance.value?.BackupKeep ?? 10);
 
 async function load() {
   if (!props.instanceId) return;
@@ -36,6 +38,7 @@ async function load() {
     backups.value = (await BackupService.List(props.instanceId)) ?? [];
     crashes.value = (await InstanceService.CrashReports(props.instanceId)) ?? [];
     intervalHours.value = instance.value?.BackupIntervalHours ?? 0;
+    keep.value = instance.value?.BackupKeep ?? 10;
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
@@ -59,7 +62,9 @@ async function createBackup() {
 async function restore(b: Backup) {
   const r = await confirmAction({
     title: "Restore this backup?",
-    message: "The server will be stopped and its world replaced with the backup contents.",
+    message:
+      "The server will be stopped and its world replaced with the backup contents. " +
+      "A backup of the current world is taken first, so this can be undone.",
     detail: b.ID,
     confirmLabel: "Restore",
     danger: true,
@@ -117,6 +122,26 @@ async function saveInterval() {
   }
 }
 
+async function saveKeep() {
+  if (busy.value) return;
+  const count = Math.max(0, Math.min(500, Math.round(keep.value || 0)));
+  keep.value = count;
+  busy.value = "keep";
+  try {
+    await BackupService.SetBackupKeep(props.instanceId, count);
+    await refreshInstances(false);
+    toast(
+      count > 0 ? `Keeping the newest ${count} backups` : "Keeping every backup",
+      "success",
+    );
+    await load();
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    busy.value = "";
+  }
+}
+
 async function viewCrash(path: string) {
   crashPath.value = path;
   crashContent.value = "";
@@ -164,6 +189,18 @@ onMounted(load);
           @click="saveInterval"
         >
           <span v-if="busy === 'interval'" class="spinner" />
+          Save
+        </button>
+      </div>
+
+      <div class="interval-row">
+        <label class="inline">
+          <span class="muted small">Keep the last</span>
+          <input v-model.number="keep" type="number" min="0" max="500" class="hours" />
+          <span class="muted small">backups (0 = keep all)</span>
+        </label>
+        <button class="btn xs" :disabled="busy === 'keep' || keep === savedKeep" @click="saveKeep">
+          <span v-if="busy === 'keep'" class="spinner" />
           Save
         </button>
       </div>

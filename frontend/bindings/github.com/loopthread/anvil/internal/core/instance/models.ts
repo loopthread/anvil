@@ -10,6 +10,7 @@ export interface CreateRequest {
     "MemoryMB": number;
     "AutoRestart": boolean;
     "SkipServerInstall": boolean;
+    "AcceptEULA": boolean;
     "ModpackID": string;
     "ModpackVersion": string;
     "ModpackName": string;
@@ -35,6 +36,20 @@ export interface Instance {
     "ModpackName": string;
     "ModpackVersionName": string;
     "BackupIntervalHours": number;
+
+    /**
+     * BackupKeep is how many backups retention keeps per instance; 0 keeps all
+     * of them. The default is a small number so a scheduled backup cannot run
+     * the disk out of space.
+     */
+    "BackupKeep": number;
+
+    /**
+     * EULAAcceptedAt records when the operator accepted the Minecraft EULA.
+     * The zero value means it has not been accepted, and the server must not
+     * be started.
+     */
+    "EULAAcceptedAt": string;
     "CreatedAt": string;
     "UpdatedAt": string;
 }

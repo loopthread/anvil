@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // CopyFile copies src to dest, creating dest.
@@ -57,6 +58,29 @@ func SafeName(name string) (string, error) {
 		return "", fmt.Errorf("invalid file name %q", name)
 	}
 	return name, nil
+}
+
+// Sweep removes entries of dir whose modification time is older than maxAge.
+// It is meant for caches Anvil owns (downloaded archives, browser uploads):
+// a file that is still in use has a fresh mtime, so an age threshold cannot
+// race a live download or upload. Best effort — it returns how many entries
+// it removed and leaves anything it cannot inspect alone.
+func Sweep(dir string, maxAge time.Duration) (removed int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+			removed++
+		}
+	}
+	return removed
 }
 
 // WriteFileAtomic writes data to path through a temporary file in the same
