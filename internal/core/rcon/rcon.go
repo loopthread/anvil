@@ -16,9 +16,12 @@ const (
 )
 
 const (
-	// fragmentSize is the packet size Minecraft uses when it splits a long
+	// fragmentSize is the payload size Minecraft uses when it splits a long
 	// command response over several packets.
 	fragmentSize = 4096
+	// packetOverhead is the framing the size field counts besides the payload:
+	// request id, packet type and the two null terminators.
+	packetOverhead = 10
 	// maxPacketSize bounds what a (possibly malicious) server can make the
 	// client allocate for one packet.
 	maxPacketSize = 1 << 20
@@ -86,7 +89,7 @@ func (c *Client) Command(cmd string) (string, error) {
 		if out.Len() > maxResponseBytes {
 			return "", fmt.Errorf("rcon response exceeds %d bytes", maxResponseBytes)
 		}
-		if p.size < fragmentSize {
+		if p.complete() {
 			return out.String(), nil
 		}
 		// A full-size packet is probably one fragment of a longer response.
@@ -123,6 +126,13 @@ type packet struct {
 	typ     int32
 	payload string
 	size    int32
+}
+
+// complete reports whether this packet ends the response. A split response is
+// made of packets carrying a full fragmentSize payload; anything shorter ends
+// it. size counts the framing too, hence packetOverhead.
+func (p packet) complete() bool {
+	return p.size < fragmentSize+packetOverhead
 }
 
 func (c *Client) readPacket(timeout time.Duration) (packet, error) {

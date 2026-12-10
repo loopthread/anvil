@@ -78,7 +78,6 @@ async function submit() {
       LoaderVersion: form.loaderVersion.trim(),
       Port: form.port,
       MemoryMB: form.memory,
-      AutoRestart: false,
       SkipServerInstall: false,
       AcceptEULA: form.acceptEula,
       DisableRCON: !form.rcon,

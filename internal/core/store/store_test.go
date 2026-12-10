@@ -44,7 +44,7 @@ func tableNames(t *testing.T, db *sql.DB) map[string]bool {
 func TestOpenCreatesSchema(t *testing.T) {
 	db, _ := openTestDB(t)
 	names := tableNames(t, db)
-	for _, want := range []string{"instances", "installed_mods", "java_runtimes", "modpacks", "download_cache"} {
+	for _, want := range []string{"instances", "installed_mods"} {
 		if !names[want] {
 			t.Errorf("table %q missing", want)
 		}

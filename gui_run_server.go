@@ -5,9 +5,15 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/loopthread/anvil/internal/cli"
 )
 
 func runGUI() {
-	fmt.Fprintln(os.Stderr, "GUI is not available in server builds. Use the CLI subcommands.")
-	os.Exit(1)
+	// A headless build has no window to open: a bare `anvil` means the same
+	// thing as `anvil --help`, not an error.
+	if err := cli.Help(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
 }

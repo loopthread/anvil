@@ -59,6 +59,12 @@ func init() {
 	rootCmd.AddCommand(commands.WebCmd)
 }
 
+// Help prints the root command's help. Headless builds use it for a bare
+// `anvil` invocation, which has no GUI to open.
+func Help() error {
+	return rootCmd.Help()
+}
+
 func Execute() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -191,7 +191,7 @@ func TestCommandRejectsShortPacket(t *testing.T) {
 }
 
 func TestCommandJoinsSplitResponse(t *testing.T) {
-	const chunk = 4086 // payload of a full 4096-byte Minecraft packet
+	const chunk = 4096 // payload of a full fragmented response
 	first := strings.Repeat("a", chunk)
 	second := "tail"
 	srv := startFakeServer(t, "pw", func(t *testing.T, conn net.Conn, typ int32, payload string) {
@@ -239,5 +239,23 @@ func TestCommandStopsAfterCompleteFragment(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("short response took %v; it should not wait for more fragments", elapsed)
+	}
+}
+
+func TestPacketCompleteness(t *testing.T) {
+	cases := []struct {
+		payload  int
+		complete bool
+	}{
+		{10, true},
+		{fragmentSize - 10, true}, // 4086-byte payload: the old code waited 500 ms here
+		{fragmentSize - 1, true},
+		{fragmentSize, false}, // a full fragment continues the response
+	}
+	for _, c := range cases {
+		p := packet{size: int32(c.payload + packetOverhead)}
+		if got := p.complete(); got != c.complete {
+			t.Errorf("payload %d (size %d): complete = %v, want %v", c.payload, p.size, got, c.complete)
+		}
 	}
 }
