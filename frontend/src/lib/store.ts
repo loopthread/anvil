@@ -1,5 +1,6 @@
 import { computed, reactive } from "vue";
 import { InstanceService, errorMessage } from "./api";
+import { eulaAccepted } from "./eula";
 import type { Instance } from "./api";
 
 export interface InstanceStatus {
@@ -140,6 +141,17 @@ export const INSTANCE_ACTION_LABEL: Record<InstanceAction, string> = {
 
 /** Start, stop or restart an instance and refresh its cached status. */
 export async function controlInstance(id: string, action: InstanceAction): Promise<void> {
+  // The backend refuses to start a server whose EULA is not accepted. Say why
+  // here too, so every entry point (dashboard, list, detail) explains it
+  // instead of surfacing the raw refusal.
+  if (action !== "stop") {
+    const instance = state.instances.find((i) => i.ID === id);
+    if (instance && !eulaAccepted(instance)) {
+      throw new Error(
+        `Accept the Minecraft EULA for “${instance.Name}” before starting it — open the instance to do that.`,
+      );
+    }
+  }
   if (action === "start") await InstanceService.StartInstance(id);
   else if (action === "stop") await InstanceService.StopInstance(id);
   else await InstanceService.RestartInstance(id);

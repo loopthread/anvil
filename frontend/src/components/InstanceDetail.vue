@@ -89,7 +89,7 @@ async function copyId() {
 async function act(kind: InstanceAction) {
   // The operator has to accept the Minecraft EULA before the server may run.
   // The backend enforces it too; this just asks at the right moment.
-  if (kind === "start" && !eulaAccepted(props.instance)) {
+  if (kind !== "stop" && !eulaAccepted(props.instance)) {
     eulaPrompt.value = true;
     return;
   }
