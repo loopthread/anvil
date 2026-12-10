@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -28,6 +29,7 @@ func (fakeService) Pair() (int, bool)             { return 7, true }
 func (fakeService) Nothing()                      {}
 func (fakeService) Fail() error                   { return errors.New("boom") }
 func (fakeService) Boom() string                  { panic("kaboom") }
+func (fakeService) AdminOnly() string             { return "secret" }
 
 func testServer(t *testing.T) *Server {
 	t.Helper()
@@ -39,6 +41,12 @@ func testServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The real server uses the production allowlist; the test service needs its
+	// own. AdminOnly is intentionally left out to exercise the fail-closed path.
+	s.allowed = map[string]map[string]bool{"Fake": {
+		"Echo": true, "Sum": true, "Pair": true,
+		"Nothing": true, "Fail": true, "Boom": true,
+	}}
 	return s
 }
 
@@ -289,5 +297,55 @@ func TestNewTokenIsRandom(t *testing.T) {
 	}
 	if a == b || len(a) != 64 {
 		t.Fatalf("tokens = %q, %q", a, b)
+	}
+}
+
+// A method that exists on a service but is not on the allowlist must not be
+// callable: the bridge fails closed, so a new method is not exposed by default.
+func TestCallRejectsMethodMissingFromAllowlist(t *testing.T) {
+	s := testServer(t)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/call", strings.NewReader(
+		`{"service":"Fake","method":"AdminOnly","args":[]}`,
+	))
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "unknown method") {
+		t.Fatalf("error = %s, want an unknown-method refusal", rec.Body.String())
+	}
+}
+
+// Keep the allowlist honest: every registered service has an entry, every
+// entry names a real method, and the desktop-only pickers stay off it.
+func TestWebMethodsMatchServices(t *testing.T) {
+	registered := webServices()
+	for service, svc := range registered {
+		methods, ok := webMethods[service]
+		if !ok {
+			t.Errorf("service %s is registered but has no allowlist", service)
+			continue
+		}
+		typ := reflect.TypeOf(svc)
+		for _, name := range methods {
+			if _, ok := typ.MethodByName(name); !ok {
+				t.Errorf("%s.%s is allowlisted but does not exist", service, name)
+			}
+		}
+	}
+	for service := range webMethods {
+		if _, ok := registered[service]; !ok {
+			t.Errorf("allowlist names %s, which is not a registered web service", service)
+		}
+	}
+	for service, methods := range webMethods {
+		for _, name := range methods {
+			switch name {
+			case "PickPrismInstance", "PickServerPack", "PickFiles", "PickDataDir":
+				t.Errorf("%s.%s opens a native dialog and must not be exposed to the web UI", service, name)
+			}
+		}
 	}
 }

@@ -150,6 +150,8 @@ server binds loopback by default - put it behind a TLS reverse proxy before
 exposing it to a network. Failed logins are rate limited (10 attempts, then a
 5-minute lockout per client), and the session cookie is `HttpOnly`,
 `SameSite=Strict` and marked `Secure` when the request really arrives over TLS.
+The browser API is an explicit allowlist of service methods, so a new method is
+not reachable from the web just by being exported.
 `task build:web` builds a single binary with the
 frontend embedded; a plain `-tags server` build serves `frontend/dist` from disk.
 
