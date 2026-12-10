@@ -63,6 +63,7 @@ type Server struct {
 	assets    fs.FS
 	index     []byte
 	services  map[string]any
+	allowed   map[string]map[string]bool
 	events    *events.Bus
 	uploadDir string
 	login     *loginLimiter
@@ -95,6 +96,7 @@ func newServer(token string, assets fs.FS, services map[string]any, bus *events.
 		token:     token,
 		assets:    assets,
 		services:  services,
+		allowed:   methodSet(webMethods),
 		events:    bus,
 		uploadDir: filepath.Join(state.Paths.Cache, "uploads"),
 		login:     newLoginLimiter(),

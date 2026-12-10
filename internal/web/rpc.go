@@ -65,6 +65,12 @@ func (s *Server) call(service, method string, rawArgs []json.RawMessage) (result
 	if !ok {
 		return nil, callerf("unknown service %q", service)
 	}
+	// Fail closed: a method must be on the allowlist as well as exported.
+	// Both refusals say the same thing so the response does not reveal which
+	// methods exist.
+	if !s.allowed[service][method] {
+		return nil, callerf("unknown method %s.%s", service, method)
+	}
 	m := reflect.ValueOf(svc).MethodByName(method)
 	if !m.IsValid() {
 		return nil, callerf("unknown method %s.%s", service, method)
