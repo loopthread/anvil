@@ -101,6 +101,14 @@ export function SendCommand(id: string, cmd: string): $CancellablePromise<void> 
     return $Call.ByID(498059565, id, cmd);
 }
 
+/**
+ * SetRCONEnabled turns the instance's RCON console on or off. The change is
+ * written to server.properties and applies on the next server start.
+ */
+export function SetRCONEnabled(id: string, enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2430898121, id, enabled);
+}
+
 export function StartInstance(id: string): $CancellablePromise<void> {
     return $Call.ByID(1831778777, id);
 }

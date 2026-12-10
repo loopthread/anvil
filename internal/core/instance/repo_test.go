@@ -140,3 +140,41 @@ func TestRepositoryModpackRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected list: %+v", list)
 	}
 }
+
+func TestRepositoryRCONRoundTrip(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	repo := NewRepository(db)
+
+	if err := repo.Create(Instance{
+		ID: "off", Name: "Off", MCVersion: "1.20.1", Loader: LoaderVanilla,
+		RCONEnabled: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get("off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RCONEnabled {
+		t.Fatal("rcon_enabled=false did not round-trip")
+	}
+	if err := repo.SetRCONEnabled("off", true); err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.Get("off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.RCONEnabled {
+		t.Fatal("SetRCONEnabled did not persist")
+	}
+	if list, err := repo.List(); err != nil {
+		t.Fatal(err)
+	} else if len(list) != 1 || !list[0].RCONEnabled {
+		t.Fatalf("List did not carry rcon_enabled: %+v", list)
+	}
+}

@@ -27,6 +27,7 @@ func init() {
 	InstanceCmd.AddCommand(instanceCreateCmd)
 	InstanceCmd.AddCommand(instanceStartCmd)
 	InstanceCmd.AddCommand(acceptEULACmd)
+	InstanceCmd.AddCommand(instanceSetRCONCmd)
 	InstanceCmd.AddCommand(instanceStopCmd)
 	InstanceCmd.AddCommand(instanceRestartCmd)
 	InstanceCmd.AddCommand(instanceDeleteCmd)
@@ -69,6 +70,7 @@ var (
 	createPort          int
 	createMemory        int
 	createAcceptEULA    bool
+	createDisableRCON   bool
 )
 
 var instanceCreateCmd = &cobra.Command{
@@ -88,6 +90,7 @@ accept it now, or accept it later with ` + "`anvil instance accept-eula`" + `.`,
 			Port:          createPort,
 			MemoryMB:      createMemory,
 			AcceptEULA:    createAcceptEULA,
+			DisableRCON:   createDisableRCON,
 		})
 		if err != nil {
 			return err
@@ -108,12 +111,50 @@ func init() {
 	instanceCreateCmd.Flags().IntVar(&createPort, "port", 25565, "Server port")
 	instanceCreateCmd.Flags().IntVar(&createMemory, "memory", 2048, "Memory MB")
 	instanceCreateCmd.Flags().BoolVar(&createAcceptEULA, "accept-eula", false, "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) for this instance")
+	instanceCreateCmd.Flags().BoolVar(&createDisableRCON, "no-rcon", false, "Do not enable RCON (player management and remote stop need it)")
 	_ = instanceCreateCmd.MarkFlagRequired("name")
 	_ = instanceCreateCmd.MarkFlagRequired("mc")
 }
 
 func init() {
 	instanceStartCmd.Flags().BoolVar(&startAcceptEULA, "accept-eula", false, "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) before starting")
+}
+
+var instanceSetRCONCmd = &cobra.Command{
+	Use:   "set-rcon [id] on|off",
+	Short: "Enable or disable an instance's RCON console",
+	Long: `Enable or disable RCON for an instance. Vanilla RCON always listens on every
+interface, so disabling it is the only way to keep the port closed. Player
+management and RCON commands need it; a server started by another Anvil process
+is then stopped with a signal instead. The change applies on the next start.`,
+	Args: cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		enabled, err := parseOnOff(args[1])
+		if err != nil {
+			return err
+		}
+		in, err := state.Inst.SetRCONEnabled(args[0], enabled)
+		if err != nil {
+			return err
+		}
+		label := "disabled"
+		if in.RCONEnabled {
+			label = "enabled"
+		}
+		fmt.Printf("RCON %s for %s; restart the server to apply.\n", label, in.ID)
+		return nil
+	},
+}
+
+// parseOnOff accepts the spellings people type for a boolean flag.
+func parseOnOff(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "yes", "enable", "enabled":
+		return true, nil
+	case "off", "false", "no", "disable", "disabled":
+		return false, nil
+	}
+	return false, fmt.Errorf("expected on or off, got %q", v)
 }
 
 var acceptEULACmd = &cobra.Command{

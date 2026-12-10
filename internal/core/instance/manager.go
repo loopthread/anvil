@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,15 +24,18 @@ import (
 )
 
 type CreateRequest struct {
-	Name               string
-	MCVersion          string
-	Loader             LoaderKind
-	LoaderVersion      string
-	Port               int
-	MemoryMB           int
-	AutoRestart        bool
-	SkipServerInstall  bool
-	AcceptEULA         bool
+	Name              string
+	MCVersion         string
+	Loader            LoaderKind
+	LoaderVersion     string
+	Port              int
+	MemoryMB          int
+	AutoRestart       bool
+	SkipServerInstall bool
+	AcceptEULA        bool
+	// DisableRCON turns off the instance's RCON console; the zero value keeps
+	// the default, which is enabled.
+	DisableRCON        bool
 	ModpackID          string
 	ModpackVersion     string
 	ModpackName        string
@@ -190,6 +194,7 @@ func (m *Manager) CreateWith(ctx context.Context, req CreateRequest, parent *pro
 		Port:               req.Port,
 		RCONPort:           req.Port + 10, // RCON conventionally sits 10 above the game port (25565 -> 25575)
 		RCONPassword:       rconPass,
+		RCONEnabled:        !req.DisableRCON,
 		MemoryMB:           req.MemoryMB,
 		BackupKeep:         DefaultBackupKeep,
 		ModpackID:          req.ModpackID,
@@ -392,14 +397,22 @@ func (m *Manager) stop(id string, task *progress.Task) error {
 		return m.Proc.Stop(id)
 	}
 	// Ask the owning server to shut down cleanly over RCON. Only wait for it
-	// when the request actually reached the server.
-	task.Stage("Asking the server to shut down")
-	if _, err := m.RCONCommand(id, "stop"); err == nil {
-		task.Stage("Waiting for the server to shut down")
-		if m.Proc.WaitStopped(id, 30*time.Second) {
-			return nil
+	// when the request actually reached the server. Without RCON the owning
+	// process is signalled instead, which makes Java save and exit on Unix.
+	enabled := false
+	if in, err := m.Get(id); err == nil {
+		enabled = in.RCONEnabled
+	}
+	if enabled {
+		task.Stage("Asking the server to shut down")
+		if _, err := m.RCONCommand(id, "stop"); err == nil {
+			task.Stage("Waiting for the server to shut down")
+			if m.Proc.WaitStopped(id, 30*time.Second) {
+				return nil
+			}
 		}
 	}
+	task.Stage("Stopping the server")
 	return m.Proc.Stop(id)
 }
 
@@ -425,7 +438,10 @@ func (m *Manager) SendCommand(id, cmd string) error {
 			return nil
 		}
 	}
-	if c, err := rcon.Dial(fmt.Sprintf("127.0.0.1:%d", in.RCONPort), in.RCONPassword, 5*time.Second); err == nil {
+	if !in.RCONEnabled {
+		return fmt.Errorf("%w: enable it to send commands to a server Anvil did not start", ErrRCONDisabled)
+	}
+	if c, err := m.rconClient(id); err == nil {
 		defer c.Close()
 		_, err := c.Command(cmd)
 		return err
@@ -444,6 +460,10 @@ func (m *Manager) Stats(id string) map[string]any { return m.Proc.Stats(id) }
 
 // ---- RCON helpers (player management) ----
 
+// ErrRCONDisabled is returned when an operation needs the instance's RCON
+// console, which its operator turned off.
+var ErrRCONDisabled = errors.New("RCON is disabled for this instance")
+
 type PlayerList struct {
 	Online  int      `json:"online"`
 	Max     int      `json:"max"`
@@ -455,6 +475,9 @@ func (m *Manager) rconClient(id string) (*rcon.Client, error) {
 	in, err := m.Get(id)
 	if err != nil {
 		return nil, err
+	}
+	if !in.RCONEnabled {
+		return nil, ErrRCONDisabled
 	}
 	return rcon.Dial(fmt.Sprintf("127.0.0.1:%d", in.RCONPort), in.RCONPassword, 5*time.Second)
 }
@@ -603,6 +626,33 @@ func (m *Manager) SetBackupKeep(id string, keep int) error {
 		keep = 0
 	}
 	return m.Repo().SetBackupKeep(id, keep)
+}
+
+// SetRCONEnabled turns the instance's RCON console on or off. The managed
+// server.properties key is rewritten, so the change applies the next time the
+// server starts.
+func (m *Manager) SetRCONEnabled(id string, enabled bool) (Instance, error) {
+	in, err := m.Get(id)
+	if err != nil {
+		return Instance{}, err
+	}
+	if in.RCONEnabled == enabled {
+		return in, nil
+	}
+	in.RCONEnabled = enabled
+	// Write the file first: if that fails, the record still describes the
+	// server.properties that is actually on disk.
+	serverDir := filepath.Join(m.Paths.Instances, id, "server")
+	if _, statErr := os.Stat(serverDir); statErr == nil {
+		if err := WriteServerProperties(serverDir, in); err != nil {
+			return Instance{}, fmt.Errorf("write server.properties: %w", err)
+		}
+	}
+	if err := m.Repo().SetRCONEnabled(id, enabled); err != nil {
+		return Instance{}, err
+	}
+	in.UpdatedAt = time.Now().UTC()
+	return in, nil
 }
 
 // ---- Crash reports ----

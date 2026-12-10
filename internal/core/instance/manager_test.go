@@ -3,6 +3,7 @@ package instance
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -31,7 +32,7 @@ func newManagerFixture(t *testing.T) (*Manager, string) {
 	m := &Manager{Paths: paths, DB: db}
 	if err := m.Repo().Create(Instance{
 		ID: "test", Name: "Test", MCVersion: "1.20.1", Loader: LoaderVanilla,
-		Port: 25565, RCONPort: 25575, RCONPassword: "secret",
+		Port: 25565, RCONPort: 25575, RCONPassword: "secret", RCONEnabled: true,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -356,5 +357,45 @@ func TestWriteServerPropertiesKeepsManagedKeys(t *testing.T) {
 	}
 	if got, _ := doc.Get("level-name"); got != "survival" {
 		t.Errorf("level-name = %q, want the unmanaged edit to survive", got)
+	}
+}
+
+func TestRCONCanBeDisabled(t *testing.T) {
+	m, serverDir := newManagerFixture(t)
+
+	if _, err := m.SetRCONEnabled("test", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.RCONCommand("test", "list"); !errors.Is(err, ErrRCONDisabled) {
+		t.Fatalf("RCONCommand error = %v, want ErrRCONDisabled", err)
+	}
+	if _, err := m.Players("test"); !errors.Is(err, ErrRCONDisabled) {
+		t.Fatalf("Players error = %v, want ErrRCONDisabled", err)
+	}
+	props, err := os.ReadFile(filepath.Join(serverDir, "server.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(props), "enable-rcon=false") {
+		t.Fatalf("server.properties was not updated:\n%s", props)
+	}
+
+	// Re-enabling flips both the record and the managed key back.
+	if _, err := m.SetRCONEnabled("test", true); err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.Get("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.RCONEnabled {
+		t.Fatal("the instance record still says RCON is disabled")
+	}
+	props, err = os.ReadFile(filepath.Join(serverDir, "server.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(props), "enable-rcon=true") {
+		t.Fatalf("server.properties still disables RCON:\n%s", props)
 	}
 }

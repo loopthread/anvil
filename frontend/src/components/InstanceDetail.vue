@@ -200,7 +200,10 @@ function onTabKey(e: KeyboardEvent) {
         <dl v-if="showDetails" class="facts">
           <div>
             <dt>RCON</dt>
-            <dd>port {{ instance.RCONPort }}</dd>
+            <dd>
+              port {{ instance.RCONPort }}
+              <template v-if="!instance.RCONEnabled">(disabled)</template>
+            </dd>
           </div>
           <div>
             <dt>Memory</dt>
