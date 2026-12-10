@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "75ef0afa6d1e26024bd02477740dd257e9dc667e",
+  "bump-minor-pre-major": true,
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "package-name": "anvil",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}
