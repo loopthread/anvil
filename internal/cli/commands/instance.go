@@ -26,6 +26,7 @@ func init() {
 	InstanceCmd.AddCommand(instanceListCmd)
 	InstanceCmd.AddCommand(instanceCreateCmd)
 	InstanceCmd.AddCommand(instanceStartCmd)
+	InstanceCmd.AddCommand(acceptEULACmd)
 	InstanceCmd.AddCommand(instanceStopCmd)
 	InstanceCmd.AddCommand(instanceRestartCmd)
 	InstanceCmd.AddCommand(instanceDeleteCmd)
@@ -67,11 +68,17 @@ var (
 	createLoaderVersion string
 	createPort          int
 	createMemory        int
+	createAcceptEULA    bool
 )
 
 var instanceCreateCmd = &cobra.Command{
 	Use:   "create",
 	Short: "Create a new server instance",
+	Long: `Create a new server instance.
+
+Minecraft requires the operator to accept its end user license agreement
+(https://aka.ms/MinecraftEULA) before a server may run. Pass --accept-eula to
+accept it now, or accept it later with ` + "`anvil instance accept-eula`" + `.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		in, err := state.Inst.Create(cmd.Context(), instance.CreateRequest{
 			Name:          createName,
@@ -80,11 +87,15 @@ var instanceCreateCmd = &cobra.Command{
 			LoaderVersion: createLoaderVersion,
 			Port:          createPort,
 			MemoryMB:      createMemory,
+			AcceptEULA:    createAcceptEULA,
 		})
 		if err != nil {
 			return err
 		}
 		fmt.Printf("Created instance %s (%s)\n", in.ID, in.Name)
+		if in.EULAAcceptedAt.IsZero() {
+			fmt.Printf("The Minecraft EULA has not been accepted yet; run `anvil instance accept-eula %s` before starting.\n", in.ID)
+		}
 		return nil
 	},
 }
@@ -96,9 +107,33 @@ func init() {
 	instanceCreateCmd.Flags().StringVar(&createLoaderVersion, "loader-version", "", "Loader version (optional)")
 	instanceCreateCmd.Flags().IntVar(&createPort, "port", 25565, "Server port")
 	instanceCreateCmd.Flags().IntVar(&createMemory, "memory", 2048, "Memory MB")
+	instanceCreateCmd.Flags().BoolVar(&createAcceptEULA, "accept-eula", false, "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) for this instance")
 	_ = instanceCreateCmd.MarkFlagRequired("name")
 	_ = instanceCreateCmd.MarkFlagRequired("mc")
 }
+
+func init() {
+	instanceStartCmd.Flags().BoolVar(&startAcceptEULA, "accept-eula", false, "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) before starting")
+}
+
+var acceptEULACmd = &cobra.Command{
+	Use:   "accept-eula [id]",
+	Short: "Accept the Minecraft EULA for an instance",
+	Long: `Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) on behalf of the
+server's operator. Anvil never accepts it for you.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		in, err := state.Inst.AcceptEULA(args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Accepted the Minecraft EULA for %s at %s\n",
+			in.ID, in.EULAAcceptedAt.Format("2006-01-02 15:04 MST"))
+		return nil
+	},
+}
+
+var startAcceptEULA bool
 
 var instanceStartCmd = &cobra.Command{
 	Use:   "start [id]",
@@ -106,6 +141,11 @@ var instanceStartCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id := args[0]
+		if startAcceptEULA {
+			if _, err := state.Inst.AcceptEULA(id); err != nil {
+				return err
+			}
+		}
 		if err := state.Inst.Start(context.WithoutCancel(cmd.Context()), id); err != nil {
 			return err
 		}
@@ -418,6 +458,10 @@ func followLogs(id string, done <-chan struct{}) {
 		default:
 		}
 		if path != "" {
+			// A rotated or truncated log starts over shorter than our offset.
+			if fi, err := os.Stat(path); err == nil && fi.Size() < offset {
+				offset = 0
+			}
 			if n, err := copyLogFrom(path, offset); err == nil {
 				offset = n
 			}

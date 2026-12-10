@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS instances (
 	modpack_name TEXT NOT NULL DEFAULT '',
 	modpack_version_name TEXT NOT NULL DEFAULT '',
 	backup_interval_hours INTEGER NOT NULL DEFAULT 0,
+	backup_keep INTEGER NOT NULL DEFAULT 10,
+	eula_accepted_at TEXT NOT NULL DEFAULT '',
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
@@ -117,6 +119,8 @@ CREATE TABLE IF NOT EXISTS download_cache (
 		"ALTER TABLE instances ADD COLUMN modpack_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE instances ADD COLUMN modpack_version_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE instances ADD COLUMN backup_interval_hours INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE instances ADD COLUMN backup_keep INTEGER NOT NULL DEFAULT 10",
+		"ALTER TABLE instances ADD COLUMN eula_accepted_at TEXT NOT NULL DEFAULT ''",
 	} {
 		_, _ = db.Exec(stmt)
 	}

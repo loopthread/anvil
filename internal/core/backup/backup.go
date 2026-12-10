@@ -16,7 +16,6 @@ import (
 	"github.com/loopthread/anvil/internal/core/events"
 	"github.com/loopthread/anvil/internal/core/instance"
 	"github.com/loopthread/anvil/internal/core/progress"
-	"github.com/loopthread/anvil/internal/core/safepath"
 	"github.com/loopthread/anvil/internal/core/serverproc"
 )
 
@@ -68,13 +67,32 @@ func (m *Manager) createBackupFile(instID string) (*os.File, string, error) {
 	}
 }
 
-func (m *Manager) Create(ctx context.Context, instID string) (bk Backup, err error) {
+func (m *Manager) Create(ctx context.Context, instID string) (Backup, error) {
+	bk, err := m.create(ctx, instID, nil)
+	if err != nil {
+		return bk, err
+	}
+	// Enforce the instance's retention only after a backup exists, so a failed
+	// backup never costs the user an old one. Pruning is best effort: a file
+	// that cannot be deleted is retried by the next backup, and failing the
+	// fresh backup over it would lose both.
+	m.pruneFor(instID)
+	return bk, nil
+}
+
+// create writes a backup archive without applying retention, so callers that
+// must not delete anything (a restore protecting its source) can use it. When
+// parent is given the work reports into that task instead of starting one.
+func (m *Manager) create(ctx context.Context, instID string, parent *progress.Task) (bk Backup, err error) {
 	in, err := m.Inst.Get(instID)
 	if err != nil {
 		return Backup{}, err
 	}
-	task := m.Progress.Start(ctx, progress.KindBackupCreate, "Backing up “"+in.Name+"”", instID)
-	defer func() { task.End(err) }()
+	task := parent
+	if task == nil {
+		task = m.Progress.Start(ctx, progress.KindBackupCreate, "Backing up “"+in.Name+"”", instID)
+		defer func() { task.End(err) }()
+	}
 	ctx = task.Ctx(ctx)
 	serverDir := filepath.Join(m.Paths.Instances, instID, "server")
 	if m.Proc.IsRunning(instID) {
@@ -251,10 +269,51 @@ func (m *Manager) List(instID string) ([]Backup, error) {
 	return out, nil
 }
 
+// pruneFor applies the instance's retention to its stored backups.
+func (m *Manager) pruneFor(instID string) {
+	in, err := m.Inst.Get(instID)
+	if err != nil {
+		return
+	}
+	m.prune(instID, in.BackupKeep)
+}
+
+// prune keeps the newest keep backups of an instance and deletes the rest.
+// A keep of 0 or less keeps everything. This is how scheduled backups cannot
+// fill the disk: unbounded growth is the default failure mode of a timer.
+func (m *Manager) prune(instID string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	list, err := m.List(instID)
+	if err != nil || len(list) <= keep {
+		return
+	}
+	for _, old := range list[keep:] {
+		_ = os.Remove(old.Path)
+	}
+}
+
+// Restore replaces the parts of an instance's server directory that the backup
+// covers (its worlds and the config files Anvil knows about) with the archive's
+// content, leaving everything else — mods, jars, libraries — alone.
+//
+// Nothing live is removed until a complete copy of what replaces it has been
+// staged beside it, and the current world is backed up first, so a failed or
+// regretted restore is always recoverable.
 func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err error) {
 	in, err := m.Inst.Get(instID)
 	if err != nil {
 		return err
+	}
+	// Read the archive before doing anything expensive: a corrupt or empty
+	// backup must fail while the server directory is still untouched.
+	files, _, err := archive.CountZip(backupPath)
+	if err != nil {
+		return fmt.Errorf("read backup %s: %w", filepath.Base(backupPath), err)
+	}
+	if files == 0 {
+		return fmt.Errorf("backup %s contains no files", filepath.Base(backupPath))
 	}
 	task := m.Progress.Start(ctx, progress.KindBackupRestore, "Restoring “"+in.Name+"”", instID)
 	// Replacing world files halfway is not recoverable, so this cannot be cancelled.
@@ -280,54 +339,119 @@ func (m *Manager) Restore(ctx context.Context, instID, backupPath string) (err e
 			return fmt.Errorf("the server is still running; stop it before restoring a backup")
 		}
 	}
-	// Remove the paths the backup contains first: extracting over the
-	// existing files would leave stale world data from the current server.
-	if err := removeBackedUpPaths(backupPath, serverDir); err != nil {
-		return err
-	}
-	if err := archive.ExtractZip(ctx, backupPath, serverDir, "Restoring backup files", task); err != nil {
-		return err
-	}
-	// The backup may predate a port or RCON change: re-apply the instance's
-	// managed keys so server.properties matches its record again.
-	return instance.WriteServerProperties(serverDir, in)
-}
 
-// removeBackedUpPaths deletes the top-level files and directories contained in
-// a backup archive below root.
-func removeBackedUpPaths(zipPath, root string) error {
-	zr, err := zip.OpenReader(zipPath)
+	// Keep a copy of what is about to be replaced. The restore refuses to go
+	// on without it, which is what makes the operation undoable.
+	if _, statErr := os.Stat(serverDir); statErr == nil {
+		task.Stage("Backing up the current server")
+		if _, err := m.create(ctx, instID, task); err != nil {
+			return fmt.Errorf("refusing to restore without a pre-restore backup: %w", err)
+		}
+	}
+
+	// Stage the archive next to the server directory, on the same filesystem:
+	// installing it is then a rename rather than a copy, and a half-extracted
+	// archive never touches the live files.
+	instDir := filepath.Dir(serverDir)
+	stageDir, err := os.MkdirTemp(instDir, ".restore-")
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
-	// Validate every entry before deleting anything, so a malicious archive
-	// cannot remove files first and fail afterwards.
-	seen := map[string]bool{}
-	var tops []string
-	for _, f := range zr.File {
-		name := filepath.ToSlash(f.Name)
-		if name == "" || name == "." {
-			continue
-		}
-		if _, err := safepath.Join(root, name); err != nil {
+	defer os.RemoveAll(stageDir)
+
+	task.Stage("Reading backup files")
+	if err := archive.ExtractZip(ctx, backupPath, stageDir, "Reading backup files", task); err != nil {
+		return err
+	}
+	// The backup may predate a port or RCON change: re-apply the instance's
+	// managed keys to the staged copy so it matches its record again. Only when
+	// the backup actually carries the file: a backup without server.properties
+	// must not replace the live one with a bare managed-keys file.
+	if _, statErr := os.Stat(filepath.Join(stageDir, "server.properties")); statErr == nil {
+		if err := instance.WriteServerProperties(stageDir, in); err != nil {
 			return err
 		}
-		top := strings.SplitN(name, "/", 2)[0]
-		if top == "." || seen[top] {
-			continue
+	}
+	// Never let an archive revoke an acceptance, and never grant one.
+	if !in.EULAAcceptedAt.IsZero() {
+		if err := instance.WriteEULA(stageDir, true); err != nil {
+			return err
 		}
-		seen[top] = true
-		tops = append(tops, top)
+	}
+
+	tops, err := topLevelNames(stageDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(serverDir, 0o755); err != nil {
+		return err
+	}
+	oldDir, err := os.MkdirTemp(instDir, ".restore-old-")
+	if err != nil {
+		return err
+	}
+
+	task.Stage("Installing restored files")
+	if err := swapIn(serverDir, stageDir, oldDir, tops); err != nil {
+		// The replaced content stays on disk: if a rollback could not finish,
+		// this directory holds the only copy of it.
+		return fmt.Errorf("install restored files: %w (the previous files are kept in %s)", err, oldDir)
+	}
+	_ = os.RemoveAll(oldDir)
+	return nil
+}
+
+// topLevelNames lists what an archive staged, which is the unit of a restore: a
+// world directory is replaced as a whole, a config file on its own.
+func topLevelNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names, nil
+}
+
+// swapIn replaces each top-level entry of serverDir with the staged one. Old
+// entries are moved into oldDir before the replacement is renamed in, and a
+// failure part-way through puts everything back.
+func swapIn(serverDir, stageDir, oldDir string, tops []string) error {
+	var done []string
+	rollback := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			top := done[i]
+			dst := filepath.Join(serverDir, top)
+			// Move the restored copy back to the stage, then restore the
+			// original. The staged entry was renamed away, so both renames
+			// leave the sides intact.
+			_ = os.Rename(dst, filepath.Join(stageDir, top))
+			old := filepath.Join(oldDir, top)
+			if _, statErr := os.Lstat(old); statErr == nil {
+				_ = os.Rename(old, dst)
+			}
+		}
 	}
 	for _, top := range tops {
-		target, err := safepath.Join(root, top)
-		if err != nil {
+		src := filepath.Join(stageDir, top)
+		dst := filepath.Join(serverDir, top)
+		old := filepath.Join(oldDir, top)
+		if _, statErr := os.Lstat(dst); statErr == nil {
+			if err := os.Rename(dst, old); err != nil {
+				rollback()
+				return err
+			}
+		}
+		if err := os.Rename(src, dst); err != nil {
+			if _, statErr := os.Lstat(old); statErr == nil {
+				_ = os.Rename(old, dst)
+			}
+			rollback()
 			return err
 		}
-		if err := os.RemoveAll(target); err != nil {
-			return err
-		}
+		done = append(done, top)
 	}
 	return nil
 }

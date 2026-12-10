@@ -16,10 +16,12 @@ import {
 import type { InstanceAction } from "../lib/store";
 import { confirmAction } from "../lib/confirm";
 import { canNavigate } from "../lib/guards";
+import { EULA_URL, eulaAccepted, eulaAcceptedAt } from "../lib/eula";
 import { toast } from "../lib/toast";
 import StatusBadge from "./StatusBadge.vue";
 import Icon from "./Icon.vue";
 import ActionMenu from "./ActionMenu.vue";
+import Modal from "./Modal.vue";
 import ConsolePanel from "./ConsolePanel.vue";
 import PlayersPanel from "./PlayersPanel.vue";
 import BackupsPanel from "./BackupsPanel.vue";
@@ -35,11 +37,13 @@ type Tab = "console" | "mods" | "players" | "backups" | "properties" | "files";
 const tab = ref<Tab>("console");
 const busy = ref("");
 const showDetails = ref(false);
+const eulaPrompt = ref(false);
 
 const running = computed(() => isRunning(props.instance.ID));
 const status = computed(() => statusOf(props.instance.ID));
 const stats = computed(() => statsOf(props.instance.ID));
 const modpack = computed(() => props.instance.ModpackName || props.instance.ModpackID);
+const eula = computed(() => eulaAcceptedAt(props.instance));
 
 const baseTabs: { id: Tab; label: string; icon: string }[] = [
   { id: "console", label: "Console", icon: "terminal" },
@@ -83,10 +87,31 @@ async function copyId() {
 }
 
 async function act(kind: InstanceAction) {
+  // The operator has to accept the Minecraft EULA before the server may run.
+  // The backend enforces it too; this just asks at the right moment.
+  if (kind === "start" && !eulaAccepted(props.instance)) {
+    eulaPrompt.value = true;
+    return;
+  }
   busy.value = kind;
   try {
     await controlInstance(props.instance.ID, kind);
     toast(INSTANCE_ACTION_LABEL[kind], "success");
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  } finally {
+    busy.value = "";
+  }
+}
+
+async function acceptAndStart() {
+  busy.value = "start";
+  try {
+    await InstanceService.AcceptEULA(props.instance.ID);
+    await refreshInstances(false);
+    await controlInstance(props.instance.ID, "start");
+    eulaPrompt.value = false;
+    toast("EULA accepted · Started", "success");
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
@@ -196,6 +221,13 @@ function onTabKey(e: KeyboardEvent) {
             <dd>{{ instance.BackupIntervalHours ? `every ${instance.BackupIntervalHours}h` : "off" }}</dd>
           </div>
           <div>
+            <dt>EULA</dt>
+            <dd v-if="eula" :title="eula.toISOString()">accepted</dd>
+            <button v-else type="button" class="linkish danger" @click="eulaPrompt = true">
+              not accepted
+            </button>
+          </div>
+          <div>
             <dt>Instance ID</dt>
             <dd class="mono">{{ instance.ID }}</dd>
           </div>
@@ -269,6 +301,26 @@ function onTabKey(e: KeyboardEvent) {
       <PropertiesPanel v-else-if="tab === 'properties'" :instance-id="instance.ID" />
       <FilesPanel v-else :instance-id="instance.ID" />
     </div>
+
+    <Modal v-if="eulaPrompt" title="Minecraft EULA" @close="eulaPrompt = false">
+      <p class="eula-text">
+        Minecraft servers may only run if their operator accepts Mojang's end user
+        license agreement. Anvil does not accept it for you.
+      </p>
+      <p class="eula-text">
+        By continuing you accept the
+        <a :href="EULA_URL" target="_blank" rel="noopener noreferrer">Minecraft EULA</a>
+        and confirm you will follow it on this server.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" @click="eulaPrompt = false">Cancel</button>
+        <button type="button" class="btn primary" :disabled="!!busy" @click="acceptAndStart">
+          <span v-if="busy === 'start'" class="spinner" />
+          <Icon v-else name="play" :size="12" />
+          Accept and start
+        </button>
+      </div>
+    </Modal>
   </div>
 </template>
 
@@ -437,6 +489,34 @@ function onTabKey(e: KeyboardEvent) {
   min-height: 0;
   overflow: auto;
   padding-right: 0.15rem;
+}
+.linkish {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.linkish.danger {
+  color: var(--danger);
+}
+.eula-text {
+  margin: 0 0 0.6rem;
+  line-height: 1.5;
+  font-size: 0.85rem;
+}
+.eula-text:last-of-type {
+  margin-bottom: 0.9rem;
+}
+.eula-text a {
+  color: var(--primary);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 @media (max-width: 900px) {
   .detail {

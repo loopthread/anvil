@@ -3,6 +3,7 @@ package instance
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/loopthread/anvil/internal/core/store"
 )
@@ -45,6 +46,48 @@ func TestRepositoryBackupIntervalAndDelete(t *testing.T) {
 	}
 	if _, err := repo.Get("a"); err == nil {
 		t.Fatal("deleted instance is still readable")
+	}
+}
+
+func TestRepositoryEULARoundTrip(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	repo := NewRepository(db)
+
+	for _, in := range []Instance{
+		{ID: "none", Name: "None", MCVersion: "1.20.1", Loader: LoaderVanilla},
+		{ID: "done", Name: "Done", MCVersion: "1.20.1", Loader: LoaderVanilla},
+	} {
+		if err := repo.Create(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.Get("none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.EULAAcceptedAt.IsZero() {
+		t.Fatalf("a new instance must not be EULA-accepted: %s", got.EULAAcceptedAt)
+	}
+
+	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	if err := repo.AcceptEULA("done", at); err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.Get("done")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.EULAAcceptedAt.Equal(at) {
+		t.Fatalf("EULAAcceptedAt = %s, want %s", got.EULAAcceptedAt, at)
+	}
+	if list, err := repo.List(); err != nil {
+		t.Fatal(err)
+	} else if len(list) != 2 || list[0].ID != "done" || !list[0].EULAAcceptedAt.Equal(at) {
+		t.Fatalf("List did not carry the acceptance: %+v", list)
 	}
 }
 

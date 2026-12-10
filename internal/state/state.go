@@ -8,6 +8,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/events"
 	"github.com/loopthread/anvil/internal/core/instance"
+	"github.com/loopthread/anvil/internal/core/jarcache"
 	"github.com/loopthread/anvil/internal/core/java"
 	"github.com/loopthread/anvil/internal/core/modpack"
 	"github.com/loopthread/anvil/internal/core/mods"
@@ -41,6 +42,8 @@ var (
 	Modpack *modpack.Manager
 	Mods    *mods.Manager
 	Backup  *backup.Manager
+	// JarCache shares downloaded server jars and installers between instances.
+	JarCache *jarcache.Cache
 
 	// schedulerCancel stops the backup scheduler of a previous Init, so
 	// re-initialising (tests, embedded use) cannot run two schedulers.
@@ -93,9 +96,14 @@ func Init(dataDir string) error {
 	Update = update.NewManager(paths, prog, AppVersion, AppCommit)
 	jm := java.NewManager(paths, prog)
 	Java = jm
+	// The budget is read on every store, so changing the setting applies
+	// without restarting Anvil.
+	JarCache = jarcache.New(paths.Jars, func() int64 {
+		return int64(Settings.JarCacheMB) * 1024 * 1024
+	})
 	pm := serverproc.NewManager(ev, procreg.New(paths.Run), paths.Logs)
 	Proc = pm
-	im := instance.NewManager(paths, db, jm, pm, prog)
+	im := instance.NewManager(paths, db, jm, pm, prog, JarCache)
 	Inst = im
 	providers := map[modpack.ProviderKind]modpack.Provider{
 		modpack.ProviderModrinth: modrinth.New(),

@@ -22,6 +22,7 @@ func TestNewPathsCreatesLayout(t *testing.T) {
 		"Instances": filepath.Join(dir, "instances"),
 		"Java":      filepath.Join(dir, "java"),
 		"Cache":     filepath.Join(dir, "cache"),
+		"Jars":      filepath.Join(dir, "cache", "jars"),
 		"Backups":   filepath.Join(dir, "backups"),
 		"Run":       filepath.Join(dir, "run"),
 		"Logs":      filepath.Join(dir, "logs"),
@@ -32,6 +33,7 @@ func TestNewPathsCreatesLayout(t *testing.T) {
 		"Instances": p.Instances,
 		"Java":      p.Java,
 		"Cache":     p.Cache,
+		"Jars":      p.Jars,
 		"Backups":   p.Backups,
 		"Run":       p.Run,
 		"Logs":      p.Logs,
@@ -41,7 +43,7 @@ func TestNewPathsCreatesLayout(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got[name], wantPath)
 		}
 	}
-	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
+	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks"), p.Jars} {
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
 			t.Errorf("%s was not created: %v", d, err)
 		}

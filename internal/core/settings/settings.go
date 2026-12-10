@@ -17,10 +17,16 @@ type Settings struct {
 	DefaultMemoryMB  int
 	DefaultLoader    string
 	DefaultMCVersion string
+	// JarCacheMB is the size budget of the shared server-jar cache in MiB.
+	JarCacheMB       int
 	CheckJavaUpdates bool
 	CheckAppUpdates  bool
 	UpdateChannel    string // "stable" or "unstable" (see core/update)
 }
+
+// DefaultJarCacheMB is the default server-jar cache budget: enough for a
+// handful of server jars and installers, small enough to be unremarkable.
+const DefaultJarCacheMB = 2048
 
 var loaders = []string{"vanilla", "fabric", "quilt", "forge", "neoforge"}
 
@@ -30,6 +36,7 @@ func Defaults() Settings {
 		DefaultPort:      25565,
 		DefaultMemoryMB:  2048,
 		DefaultLoader:    "vanilla",
+		JarCacheMB:       DefaultJarCacheMB,
 		CheckJavaUpdates: true,
 		CheckAppUpdates:  true,
 		UpdateChannel:    "stable",
@@ -45,6 +52,14 @@ func (s Settings) Normalize() Settings {
 	}
 	if s.DefaultMemoryMB < 512 {
 		s.DefaultMemoryMB = 2048
+	}
+	// A cache budget of zero would mean "keep nothing", which reads as broken
+	// rather than useful; fall back to the default instead.
+	if s.JarCacheMB < 1 {
+		s.JarCacheMB = DefaultJarCacheMB
+	}
+	if s.JarCacheMB > 51200 {
+		s.JarCacheMB = 51200 // 50 GiB
 	}
 	validLoader := false
 	for _, l := range loaders {
@@ -99,6 +114,10 @@ func Load(path string) (Settings, error) {
 			if v, ok := parseString(raw); ok {
 				s.DefaultMCVersion = v
 			}
+		case "jar_cache_mb":
+			if v, err := strconv.Atoi(raw); err == nil {
+				s.JarCacheMB = v
+			}
 		case "check_java_updates":
 			switch raw {
 			case "true":
@@ -131,6 +150,7 @@ func (s Settings) Save(path string) error {
 	fmt.Fprintf(&b, "default_memory_mb = %d\n", s.DefaultMemoryMB)
 	fmt.Fprintf(&b, "default_loader = %s\n", quote(s.DefaultLoader))
 	fmt.Fprintf(&b, "default_mc_version = %s\n", quote(s.DefaultMCVersion))
+	fmt.Fprintf(&b, "jar_cache_mb = %d\n", s.JarCacheMB)
 	fmt.Fprintf(&b, "check_java_updates = %t\n", s.CheckJavaUpdates)
 	fmt.Fprintf(&b, "check_app_updates = %t\n", s.CheckAppUpdates)
 	fmt.Fprintf(&b, "update_channel = %s\n", quote(s.UpdateChannel))

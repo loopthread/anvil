@@ -33,6 +33,7 @@ func runGUI() {
 	if err := state.Init(""); err != nil {
 		log.Fatal(err)
 	}
+	quit := &quitPrompt{}
 	app := application.New(application.Options{
 		Name:        "anvil",
 		Description: "Minecraft server manager",
@@ -47,6 +48,7 @@ func runGUI() {
 			application.NewService(&services.ModsService{}),
 			application.NewService(&services.UpdateService{}),
 		},
+		ShouldQuit: quit.shouldQuit,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -54,15 +56,17 @@ func runGUI() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	quit.app = app
 	go bridgeEvents(app)
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	quit.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Anvil",
 		Width:            1200,
 		Height:           780,
 		BackgroundColour: application.NewRGB(10, 12, 17),
 		URL:              "/",
 	})
+	quit.attach()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

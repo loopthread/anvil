@@ -307,3 +307,89 @@ func TestTailFileDropsPartialFirstLine(t *testing.T) {
 		}
 	}
 }
+
+func TestLogRotatesWhileServerRuns(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "live.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(nil, nil, dir)
+	p := &managed{logs: newRing(10), logPath: path, logFile: f}
+
+	line := strings.Repeat("x", 1024)
+	for i := 0; i < 6000; i++ {
+		m.logLine(p, line)
+	}
+	p.closeLog()
+
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() >= maxLogFileSize {
+		t.Fatalf("the live log was not rotated at %d bytes", fi.Size())
+	}
+	rotated, err := os.Stat(path + ".1")
+	if err != nil {
+		t.Fatalf("no rotated log: %v", err)
+	}
+	if rotated.Size() == 0 {
+		t.Fatal("the rotated log is empty")
+	}
+	if fi.Size() == 0 {
+		t.Fatal("logging stopped after the rotation")
+	}
+}
+
+func TestWriteCrashLogKeepsEveryReportAndPrunes(t *testing.T) {
+	dir := t.TempDir()
+	p := &managed{logs: newRing(5)}
+	p.logs.add("boom")
+	// Two crashes in the same second must not overwrite each other.
+	p.writeCrashLog(dir)
+	p.writeCrashLog(dir)
+
+	count := func() int {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "crash-") && strings.HasSuffix(e.Name(), ".log") {
+				n++
+			}
+		}
+		return n
+	}
+	if got := count(); got != 2 {
+		t.Fatalf("crash reports = %d, want 2", got)
+	}
+
+	// Fill past the cap with older reports and prune.
+	old := time.Now().Add(-24 * time.Hour)
+	for i := 0; i < maxCrashLogs+5; i++ {
+		name := fmt.Sprintf("crash-20200101-0000%02d.log", i)
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := old.Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An unrelated file must survive.
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pruneCrashLogs(dir, maxCrashLogs)
+	if got := count(); got != maxCrashLogs {
+		t.Fatalf("crash reports after prune = %d, want %d", got, maxCrashLogs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "notes.txt")); err != nil {
+		t.Fatal("prune removed an unrelated file")
+	}
+}

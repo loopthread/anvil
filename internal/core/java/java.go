@@ -18,6 +18,7 @@ import (
 	"github.com/loopthread/anvil/internal/core/archive"
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/download"
+	"github.com/loopthread/anvil/internal/core/fsutil"
 	"github.com/loopthread/anvil/internal/core/httpx"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
@@ -75,6 +76,11 @@ type Manager struct {
 
 // releaseTTL keeps periodic update checks from hitting Adoptium constantly.
 const releaseTTL = 10 * time.Minute
+
+// javaCacheTTL is how long a downloaded Temurin archive is kept in the cache.
+// It is only reused when the same release is installed again, so an old one is
+// reclaimed instead of accumulating forever.
+const javaCacheTTL = 14 * 24 * time.Hour
 
 type cachedRelease struct {
 	rel release
@@ -445,6 +451,9 @@ func (m *Manager) latestRelease(ctx context.Context, major int, task *progress.T
 func (m *Manager) download(ctx context.Context, major int, rel release, task *progress.Task) (Runtime, error) {
 	// Download the archive (cached across installs).
 	cacheDir := filepath.Join(m.Paths.Cache, "downloads")
+	// The cache is keyed by release file name, so an archive for a version
+	// nobody is installing again is dead weight. Reclaim the old ones.
+	fsutil.Sweep(cacheDir, javaCacheTTL)
 	cacheFile := filepath.Join(cacheDir, rel.file)
 	if _, err := os.Stat(cacheFile); err != nil {
 		task.Stage("Downloading " + rel.file)

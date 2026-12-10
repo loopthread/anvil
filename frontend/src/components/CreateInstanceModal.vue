@@ -5,6 +5,7 @@ import type { CreateRequest, Instance } from "../lib/api";
 import { loadMCVersions, useInstanceStore } from "../lib/store";
 import { loadSettings, useSettings } from "../lib/settings";
 import { validateServerSettings } from "../lib/validate";
+import { EULA_URL } from "../lib/eula";
 import { toast } from "../lib/toast";
 import Icon from "./Icon.vue";
 import MCVersionSelect from "./MCVersionSelect.vue";
@@ -32,6 +33,7 @@ const form = reactive({
   loaderVersion: "",
   port: 25565,
   memory: 2048,
+  acceptEula: false,
 });
 
 onMounted(async () => {
@@ -62,6 +64,10 @@ async function submit() {
     error.value = problem;
     return;
   }
+  if (!form.acceptEula) {
+    error.value = "Minecraft requires you to accept its EULA before a server can run.";
+    return;
+  }
   creating.value = true;
   try {
     const req: CreateRequest = {
@@ -73,6 +79,7 @@ async function submit() {
       MemoryMB: form.memory,
       AutoRestart: false,
       SkipServerInstall: false,
+      AcceptEULA: form.acceptEula,
       ModpackID: "",
       ModpackVersion: "",
       ModpackName: "",
@@ -134,6 +141,15 @@ async function submit() {
         start can take a minute.
       </p>
 
+      <label class="eula">
+        <input v-model="form.acceptEula" type="checkbox" />
+        <span>
+          I accept the
+          <a :href="EULA_URL" target="_blank" rel="noopener noreferrer">Minecraft EULA</a>
+          and will follow it on this server.
+        </span>
+      </label>
+
       <TaskProgress kinds="instance-create" />
 
       <div v-if="error" class="error-box">{{ error }}</div>
@@ -169,6 +185,24 @@ async function submit() {
 .note {
   margin: 0;
   line-height: 1.4;
+}
+.eula {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.eula input {
+  margin-top: 0.15rem;
+  flex: 0 0 auto;
+}
+.eula a {
+  color: var(--primary);
 }
 .actions {
   display: flex;

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,29 +17,48 @@ import (
 	"github.com/loopthread/anvil/internal/core/download"
 	"github.com/loopthread/anvil/internal/core/fsutil"
 	"github.com/loopthread/anvil/internal/core/httpx"
+	"github.com/loopthread/anvil/internal/core/jarcache"
 	"github.com/loopthread/anvil/internal/core/java"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
 
-func InstallServer(ctx context.Context, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
+func InstallServer(ctx context.Context, cache *jarcache.Cache, loader LoaderKind, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	var err error
 	if loaderVersion, err = ResolveLoaderVersion(loader, mcVersion, loaderVersion); err != nil {
 		return err
 	}
 	switch loader {
 	case LoaderVanilla:
-		return installVanilla(ctx, serverDir, mcVersion, task)
+		return installVanilla(ctx, cache, serverDir, mcVersion, task)
 	case LoaderFabric:
-		return installFabric(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+		return installFabric(ctx, cache, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderQuilt:
-		return installQuilt(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+		return installQuilt(ctx, cache, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderForge:
-		return installForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+		return installForge(ctx, cache, serverDir, mcVersion, loaderVersion, rt, task)
 	case LoaderNeoForge:
-		return installNeoForge(ctx, serverDir, mcVersion, loaderVersion, rt, task)
+		return installNeoForge(ctx, cache, serverDir, mcVersion, loaderVersion, rt, task)
 	default:
 		return fmt.Errorf("unsupported loader %s", loader)
 	}
+}
+
+// installerJar downloads an installer into the instance, reusing the shared
+// cache when it already holds the same file. The installer always ends up in
+// the server directory so the files it writes beside itself (libraries, scripts,
+// logs) belong to the instance rather than the cache.
+func installerJar(ctx context.Context, cache *jarcache.Cache, key, serverDir, name, url string, task *progress.Task) (string, error) {
+	dest := filepath.Join(serverDir, name)
+	fetch := func(dest string) error {
+		return download.ToFile(ctx, nil, url, dest, nil, task)
+	}
+	if cache != nil {
+		if err := cache.CopyInto(key, dest, fetch); err == nil {
+			return dest, nil
+		}
+		// A cache problem must never block an install.
+	}
+	return dest, fetch(dest)
 }
 
 // ResolveLoaderVersion returns the requested loader version, or the latest
@@ -63,7 +83,7 @@ func ResolveLoaderVersion(loader LoaderKind, mcVersion, lv string) (string, erro
 	return "", nil
 }
 
-func installVanilla(ctx context.Context, serverDir, mcVersion string, task *progress.Task) error {
+func installVanilla(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion string, task *progress.Task) error {
 	task.Stage("Resolving Minecraft " + mcVersion)
 	versions, err := fetchVersionManifest(ctx)
 	if err != nil {
@@ -106,22 +126,35 @@ func installVanilla(ctx context.Context, serverDir, mcVersion string, task *prog
 		return fmt.Errorf("no server download for %s", mcVersion)
 	}
 	dest := filepath.Join(serverDir, "server.jar")
-	task.Stage("Downloading server jar")
-	return download.ToFileVerified(ctx, nil, vjson.Downloads.Server.URL, dest, nil, task, "sha1", vjson.Downloads.Server.SHA1)
+	task.Stage("Installing server jar")
+	fetch := func(dest string) error {
+		return download.ToFileVerified(ctx, nil, vjson.Downloads.Server.URL, dest, nil, task, "sha1", vjson.Downloads.Server.SHA1)
+	}
+	// The jar for a Minecraft version is identical everywhere and large, so
+	// keeping it turns "download 50 MB per instance" into "download once".
+	key := "vanilla-" + mcVersion + "-" + strings.ToLower(vjson.Downloads.Server.SHA1)
+	if cache != nil {
+		if err := cache.CopyInto(key, dest, fetch); err == nil {
+			return nil
+		}
+		// A cache problem must never block an install.
+	}
+	return fetch(dest)
 }
 
-func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
+func installFabric(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	// latest installer version
 	instVer, err := latestFabricInstaller()
 	if err != nil {
 		return err
 	}
 	installerURL := fmt.Sprintf("https://maven.fabricmc.net/net/fabricmc/fabric-installer/%s/fabric-installer-%s.jar", instVer, instVer)
-	installerPath := filepath.Join(serverDir, "fabric-installer.jar")
 	task.Stage("Downloading Fabric installer")
-	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+	installerPath, err := installerJar(ctx, cache, "fabric-installer-"+instVer, serverDir, "fabric-installer.jar", installerURL, task)
+	if err != nil {
 		return err
 	}
+	defer os.Remove(installerPath)
 	// run installer
 	task.Stage("Running Fabric installer")
 	javaBin := java.BinaryPath(rt)
@@ -131,20 +164,20 @@ func installFabric(ctx context.Context, serverDir, mcVersion, loaderVersion stri
 	if err != nil {
 		return fmt.Errorf("fabric installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
-	os.Remove(installerPath)
 	return nil
 }
 
-func installQuilt(ctx context.Context, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
+func installQuilt(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, loaderVersion string, rt java.Runtime, task *progress.Task) error {
 	installerURL, err := latestQuiltInstaller()
 	if err != nil {
 		return err
 	}
-	installerPath := filepath.Join(serverDir, "quilt-installer.jar")
 	task.Stage("Downloading Quilt installer")
-	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+	installerPath, err := installerJar(ctx, cache, "quilt-"+path.Base(installerURL), serverDir, "quilt-installer.jar", installerURL, task)
+	if err != nil {
 		return err
 	}
+	defer os.Remove(installerPath)
 	task.Stage("Running Quilt installer")
 	javaBin := java.BinaryPath(rt)
 	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath,
@@ -155,17 +188,17 @@ func installQuilt(ctx context.Context, serverDir, mcVersion, loaderVersion strin
 	if err != nil {
 		return fmt.Errorf("quilt installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
-	os.Remove(installerPath)
 	return nil
 }
 
-func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string, rt java.Runtime, task *progress.Task) error {
+func installForge(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, forgeVersion string, rt java.Runtime, task *progress.Task) error {
 	installerURL := fmt.Sprintf("https://maven.minecraftforge.net/net/minecraftforge/forge/%s-%s/forge-%s-%s-installer.jar", mcVersion, forgeVersion, mcVersion, forgeVersion)
-	installerPath := filepath.Join(serverDir, "forge-installer.jar")
 	task.Stage("Downloading Forge installer")
-	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+	installerPath, err := installerJar(ctx, cache, "forge-installer-"+mcVersion+"-"+forgeVersion, serverDir, "forge-installer.jar", installerURL, task)
+	if err != nil {
 		return err
 	}
+	defer os.Remove(installerPath)
 	task.Stage("Running Forge installer")
 	javaBin := java.BinaryPath(rt)
 	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath, "--installServer")
@@ -174,19 +207,19 @@ func installForge(ctx context.Context, serverDir, mcVersion, forgeVersion string
 	if err != nil {
 		return fmt.Errorf("forge installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
-	os.Remove(installerPath)
 	return nil
 }
 
-func installNeoForge(ctx context.Context, serverDir, mcVersion, neoForgeVersion string, rt java.Runtime, task *progress.Task) error {
+func installNeoForge(ctx context.Context, cache *jarcache.Cache, serverDir, mcVersion, neoForgeVersion string, rt java.Runtime, task *progress.Task) error {
 	artifact, _ := neoforgeArtifact(mcVersion)
 	installerURL := fmt.Sprintf("https://maven.neoforged.net/releases/net/neoforged/%s/%s/%s-%s-installer.jar",
 		artifact, neoForgeVersion, artifact, neoForgeVersion)
-	installerPath := filepath.Join(serverDir, "neoforge-installer.jar")
 	task.Stage("Downloading NeoForge installer")
-	if err := download.ToFile(ctx, nil, installerURL, installerPath, nil, task); err != nil {
+	installerPath, err := installerJar(ctx, cache, "neoforge-installer-"+mcVersion+"-"+neoForgeVersion, serverDir, "neoforge-installer.jar", installerURL, task)
+	if err != nil {
 		return err
 	}
+	defer os.Remove(installerPath)
 	task.Stage("Running NeoForge installer")
 	javaBin := java.BinaryPath(rt)
 	cmd := exec.CommandContext(ctx, javaBin, "-jar", installerPath, "--installServer")
@@ -195,7 +228,6 @@ func installNeoForge(ctx context.Context, serverDir, mcVersion, neoForgeVersion 
 	if err != nil {
 		return fmt.Errorf("neoforge installer failed: %w\n%s", err, tailText(string(out), 4000))
 	}
-	os.Remove(installerPath)
 	return nil
 }
 
@@ -486,7 +518,7 @@ func WriteServerProperties(serverDir string, in Instance) error {
 	if err := writeFileAtomic(path, doc.Bytes(), 0o600); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644)
+	return nil
 }
 
 func WriteInstanceToml(path string, in Instance) error {
@@ -500,7 +532,8 @@ modpack_id = %q
 modpack_name = %q
 modpack_version = %q
 modpack_version_name = %q
-`, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port, in.ModpackID, in.ModpackName, in.ModpackVersion, in.ModpackVersionName)
+eula_accepted_at = %q
+`, in.ID, in.Name, in.MCVersion, in.Loader, in.LoaderVersion, in.Port, in.ModpackID, in.ModpackName, in.ModpackVersion, in.ModpackVersionName, optionalTime(in.EULAAcceptedAt))
 	return fsutil.WriteFileAtomic(path, []byte(content), 0o644)
 }
 

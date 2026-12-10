@@ -14,6 +14,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as instance$0 from "../../core/instance/models.js";
 
+/**
+ * AcceptEULA records that the operator accepted the Minecraft EULA for an
+ * instance. The server may not start until it does.
+ */
+export function AcceptEULA(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3335444787, id);
+}
+
 export function Ban(id: string, player: string, reason: string): $CancellablePromise<void> {
     return $Call.ByID(75907763, id, player, reason);
 }

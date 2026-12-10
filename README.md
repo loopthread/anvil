@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icons/anvil-icon.svg" width="96" height="96" alt="Anvil icon" />
+  <img src="icons/icon.svg" width="96" height="96" alt="Anvil icon" />
 </p>
 
 # Anvil — Minecraft Server Manager
@@ -21,6 +21,9 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
 - **Loaders**: vanilla, Fabric, Quilt, Forge and NeoForge (installed through their official installers).
 - **No host Java needed**: Anvil downloads and manages its own Temurin JREs
   (Java 8, 11, 17, 21 and 25 as required), one stable runtime slot per major version.
+- **Shared download cache**: a server jar or loader installer is downloaded once
+  and reused by every instance of the same version, within a configurable size
+  budget.
 - **Current Minecraft versions**: the version list and required Java come from
   Mojang's version manifest, so new releases (including the year-based `26.x`
   line) appear automatically.
@@ -31,12 +34,20 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
   plus local imports from Prism Launcher instances and server pack zips.
 - **Mod management**: per-instance mod list with enable/disable, add and remove,
   and Modrinth identification of local jars.
-- **Backups**: world zips, restore, and per-instance scheduled backups.
+- **Backups**: world zips, restore and per-instance scheduled backups, with
+  retention so they cannot fill the disk. A restore stages the archive beside
+  the server, backs up what it replaces first, and leaves mods and jars alone.
+- **EULA on your terms**: Anvil never accepts the Minecraft EULA for you. A new
+  server stays stopped until you accept it, in the app or with
+  `anvil instance accept-eula`, and Anvil records who accepted and when.
 - **RCON**: command palette, player management (kick/ban/op/whitelist), broadcasts.
-- **Logs**: live console with search and level filtering, persisted to disk,
-  crash report viewer.
+- **Logs**: live console with search and level filtering, persisted and rotated,
+  crash report viewer with the report count kept bounded.
 - **Multi-process safe**: the CLI and the GUI can see, attach to and stop each
   other's running servers through an on-disk PID registry.
+- **Safe shutdown**: closing the desktop app asks what to do with running
+  servers — stop them cleanly or leave them running — instead of killing them
+  or abandoning them silently.
 - **Web UI**: the headless build serves the same interface in a browser with
   token login, a server-side path picker and file uploads.
 - **Self-update**: checks GitHub Releases on startup (at most once a day;
@@ -51,7 +62,8 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
 
 ```sh
 # CLI
-anvil instance create --name myserver --mc 26.3 --loader vanilla --port 25565
+anvil instance create --name myserver --mc 26.3 --loader vanilla --port 25565 \
+  --accept-eula                     # accept https://aka.ms/MinecraftEULA
 anvil instance list                  # the ID is printed by create and list
 anvil java install --major 25
 anvil instance start ID             # foreground; Ctrl+C stops the server
@@ -72,8 +84,9 @@ anvil update [--check] [--channel stable|unstable]
 anvil gui
 anvil instance list
 anvil instance create --name N --mc V [--loader vanilla|fabric|quilt|forge|neoforge]
-                      [--loader-version V] [--port N] [--memory MB]
+                      [--loader-version V] [--port N] [--memory MB] [--accept-eula]
 anvil instance start|stop|restart|delete ID
+anvil instance accept-eula ID
 anvil instance send ID "command"
 anvil instance logs ID
 anvil instance console ID

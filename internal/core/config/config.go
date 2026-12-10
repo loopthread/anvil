@@ -17,6 +17,7 @@ type Paths struct {
 	Instances string
 	Java      string
 	Cache     string
+	Jars      string // downloaded server jars and installers (content-addressed)
 	Backups   string
 	Run       string // process registry entries
 	Logs      string // persisted server console output
@@ -60,6 +61,7 @@ func NewPaths(dataDir string) (Paths, error) {
 		Instances: filepath.Join(dataDir, "instances"),
 		Java:      filepath.Join(dataDir, "java"),
 		Cache:     filepath.Join(dataDir, "cache"),
+		Jars:      filepath.Join(dataDir, "cache", "jars"),
 		Backups:   filepath.Join(dataDir, "backups"),
 		Run:       filepath.Join(dataDir, "run"),
 		Logs:      filepath.Join(dataDir, "logs"),
@@ -67,7 +69,7 @@ func NewPaths(dataDir string) (Paths, error) {
 	// The data dir holds RCON passwords, the database and world backups, so
 	// keep it private: 0700 makes everything below it unreachable for other
 	// local users.
-	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
+	for _, d := range []string{p.DataDir, p.Instances, p.Java, p.Cache, p.Jars, p.Backups, p.Run, p.Logs, filepath.Join(p.Cache, "downloads"), filepath.Join(p.Cache, "modpacks")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return Paths{}, fmt.Errorf("create data dir %s: %w", d, err)
 		}

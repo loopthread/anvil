@@ -130,7 +130,7 @@ func (m *Manager) Install(ctx context.Context, kind ProviderKind, projectID, ver
 	if err != nil {
 		return instance.Instance{}, fmt.Errorf("java ensure: %w", err)
 	}
-	if err := instance.InstallServer(ctx, loader, serverDir, v.MCVersion, in.LoaderVersion, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, m.InstanceMgr.Cache, loader, serverDir, v.MCVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, fmt.Errorf("install server: %w", err)
 	}
 	if err := p.Install(ctx, serverDir, v, task); err != nil {

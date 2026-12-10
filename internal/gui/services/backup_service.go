@@ -28,3 +28,9 @@ func (s *BackupService) Delete(backupPath string) error {
 func (s *BackupService) SetBackupInterval(instanceID string, hours int) error {
 	return state.Inst.SetBackupInterval(instanceID, hours)
 }
+
+// SetBackupKeep sets how many backups retention keeps for an instance; 0 keeps
+// every backup.
+func (s *BackupService) SetBackupKeep(instanceID string, keep int) error {
+	return state.Inst.SetBackupKeep(instanceID, keep)
+}

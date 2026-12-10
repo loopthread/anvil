@@ -8,6 +8,12 @@ build/linux/*.desktop
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 anvil.exe
 
+# Icon artifacts generated from build/appicon.png by the `generate:icons` task
+# (build/Taskfile.yml) on every build; the canonical art lives in icons/.
+build/windows/icon.ico
+build/darwin/icons.icns
+build/darwin/Assets.car
+
 # OS / editor junk
 .DS_Store
 Thumbs.db

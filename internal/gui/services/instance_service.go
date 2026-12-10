@@ -39,6 +39,13 @@ func (s *InstanceService) DeleteInstance(id string, deleteFiles bool) error {
 	return state.Inst.Delete(id, deleteFiles)
 }
 
+// AcceptEULA records that the operator accepted the Minecraft EULA for an
+// instance. The server may not start until it does.
+func (s *InstanceService) AcceptEULA(id string) error {
+	_, err := state.Inst.AcceptEULA(id)
+	return err
+}
+
 func (s *InstanceService) SendCommand(id, cmd string) error {
 	return state.Inst.SendCommand(id, cmd)
 }

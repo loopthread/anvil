@@ -28,3 +28,11 @@ export function Restore(instanceID: string, backupPath: string): $CancellablePro
 export function SetBackupInterval(instanceID: string, hours: number): $CancellablePromise<void> {
     return $Call.ByID(1618235946, instanceID, hours);
 }
+
+/**
+ * SetBackupKeep sets how many backups retention keeps for an instance; 0 keeps
+ * every backup.
+ */
+export function SetBackupKeep(instanceID: string, keep: number): $CancellablePromise<void> {
+    return $Call.ByID(654587554, instanceID, keep);
+}

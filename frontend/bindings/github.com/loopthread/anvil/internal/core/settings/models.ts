@@ -9,6 +9,11 @@ export interface Settings {
     "DefaultMemoryMB": number;
     "DefaultLoader": string;
     "DefaultMCVersion": string;
+
+    /**
+     * JarCacheMB is the size budget of the shared server-jar cache in MiB.
+     */
+    "JarCacheMB": number;
     "CheckJavaUpdates": boolean;
     "CheckAppUpdates": boolean;
 

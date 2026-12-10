@@ -134,7 +134,7 @@ func TestMigratesOldSchema(t *testing.T) {
 		}
 		cols[name] = true
 	}
-	for _, want := range []string{"modpack_id", "modpack_version", "modpack_name", "modpack_version_name", "backup_interval_hours"} {
+	for _, want := range []string{"modpack_id", "modpack_version", "modpack_name", "modpack_version_name", "backup_interval_hours", "backup_keep", "eula_accepted_at"} {
 		if !cols[want] {
 			t.Errorf("column %q was not added", want)
 		}

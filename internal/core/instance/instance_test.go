@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,7 +218,108 @@ func TestWriteServerPropertiesMerges(t *testing.T) {
 	if strings.Count(content, "motd=") != 1 || strings.Contains(content, "motd=old") {
 		t.Errorf("motd not replaced exactly once:\n%s", content)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "eula.txt")); err != nil {
-		t.Errorf("eula.txt not written: %v", err)
+	// The EULA is the operator's to accept: writing server.properties must
+	// not accept it on their behalf.
+	if _, err := os.Stat(filepath.Join(dir, "eula.txt")); !os.IsNotExist(err) {
+		t.Errorf("WriteServerProperties must not write eula.txt (err = %v)", err)
+	}
+}
+
+func TestWriteEULAAndFileAccepted(t *testing.T) {
+	dir := t.TempDir()
+	if EULAFileAccepted(dir) {
+		t.Fatal("a missing eula.txt must not count as accepted")
+	}
+	if err := WriteEULA(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	if EULAFileAccepted(dir) {
+		t.Fatal("eula=false must not count as accepted")
+	}
+	if err := WriteEULA(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	if !EULAFileAccepted(dir) {
+		t.Fatal("eula=true must count as accepted")
+	}
+	// Hand-edited files (the format the server itself writes) are honoured.
+	handEdited := "eula=true\n"
+	if err := os.WriteFile(filepath.Join(dir, "eula.txt"), []byte(handEdited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !EULAFileAccepted(dir) {
+		t.Fatal("a hand-edited eula=true must be honoured")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "eula.txt"), []byte("# comment\neula=TRUE\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !EULAFileAccepted(dir) {
+		t.Fatal("the value comparison should ignore case and comments")
+	}
+}
+
+func TestStartRefusesWithoutEULA(t *testing.T) {
+	m, serverDir := newManagerFixture(t)
+	if EULAFileAccepted(serverDir) {
+		t.Fatal("fixture must not pre-accept the EULA")
+	}
+	err := m.Start(context.Background(), "test")
+	if !errors.Is(err, ErrEULANotAccepted) {
+		t.Fatalf("Start error = %v, want ErrEULANotAccepted", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(serverDir, "eula.txt")); !os.IsNotExist(statErr) {
+		t.Errorf("a refused start must not write eula.txt (err = %v)", statErr)
+	}
+}
+
+func TestAcceptEULARecordsAndIsIdempotent(t *testing.T) {
+	m, serverDir := newManagerFixture(t)
+	accepted, err := m.AcceptEULA("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accepted.EULAAcceptedAt.IsZero() {
+		t.Fatal("AcceptEULA did not record a timestamp")
+	}
+	if !EULAFileAccepted(serverDir) {
+		t.Fatal("AcceptEULA did not write eula.txt")
+	}
+	stored, err := m.Get("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored.EULAAcceptedAt.Equal(accepted.EULAAcceptedAt) {
+		t.Fatalf("acceptance not persisted: %s", stored.EULAAcceptedAt)
+	}
+	// Acceptance is idempotent: the original timestamp wins.
+	again, err := m.AcceptEULA("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.EULAAcceptedAt.Equal(accepted.EULAAcceptedAt) {
+		t.Fatalf("AcceptEULA moved the timestamp: %s -> %s", accepted.EULAAcceptedAt, again.EULAAcceptedAt)
+	}
+}
+
+// A server whose eula.txt already says true was accepted by its operator, even
+// if Anvil did not record it (hand-edited file, or written by an older build).
+func TestStartAdoptsEULAFromFile(t *testing.T) {
+	m, serverDir := newManagerFixture(t)
+	if err := os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.Get("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ensureEULA(in, serverDir); err != nil {
+		t.Fatalf("ensureEULA refused an accepted eula.txt: %v", err)
+	}
+	stored, err := m.Get("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.EULAAcceptedAt.IsZero() {
+		t.Fatal("an acceptance read from eula.txt was not recorded")
 	}
 }

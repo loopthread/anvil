@@ -26,7 +26,7 @@ type ImportSummary struct {
 	LoaderVersion string
 	ModsImported  int
 	ModsSkipped   []string // client-only mods left out
-	Source        string // "prism" or "server-pack"
+	Source        string   // "prism" or "server-pack"
 }
 
 // PrismInfo describes a Prism Launcher instance on disk.
@@ -185,7 +185,7 @@ func (m *Manager) ImportPrism(ctx context.Context, dir, name string, port, memor
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("java ensure: %w", err)
 	}
-	if err := instance.InstallServer(ctx, info.Loader, serverDir, info.MCVersion, in.LoaderVersion, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, m.InstanceMgr.Cache, info.Loader, serverDir, info.MCVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("install server: %w", err)
 	}
 
@@ -573,14 +573,14 @@ func (m *Manager) ImportServerPack(ctx context.Context, zipPath, name string, po
 	defer func() { task.End(err) }()
 	ctx = task.Ctx(ctx)
 	in, err = m.InstanceMgr.CreateWith(ctx, instance.CreateRequest{
-		Name:              name,
-		MCVersion:         mcVersion,
-		Loader:            loader,
-		LoaderVersion:     loaderVersion,
-		Port:              port,
-		MemoryMB:          memory,
-		SkipServerInstall: true,
-		ModpackName:       info.Name,
+		Name:               name,
+		MCVersion:          mcVersion,
+		Loader:             loader,
+		LoaderVersion:      loaderVersion,
+		Port:               port,
+		MemoryMB:           memory,
+		SkipServerInstall:  true,
+		ModpackName:        info.Name,
 		ModpackVersionName: info.Version,
 	}, task)
 	if err != nil {
@@ -597,7 +597,7 @@ func (m *Manager) ImportServerPack(ctx context.Context, zipPath, name string, po
 	if err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("java ensure: %w", err)
 	}
-	if err := instance.InstallServer(ctx, loader, serverDir, mcVersion, in.LoaderVersion, rt, task); err != nil {
+	if err := instance.InstallServer(ctx, m.InstanceMgr.Cache, loader, serverDir, mcVersion, in.LoaderVersion, rt, task); err != nil {
 		return instance.Instance{}, ImportSummary{}, fmt.Errorf("install server: %w", err)
 	}
 	mods, err := extractServerPack(ctx, zipPath, serverDir, task)
