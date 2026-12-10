@@ -6,6 +6,7 @@ import (
 	"embed"
 	"io/fs"
 	"log"
+	"os"
 
 	"github.com/loopthread/anvil/internal/cli"
 	"github.com/loopthread/anvil/internal/core/progress"
@@ -33,7 +34,11 @@ func runGUI() {
 	if err := state.Init(""); err != nil {
 		log.Fatal(err)
 	}
-	quit := &quitPrompt{}
+	exe, _ := os.Executable() // before any update can replace it
+	quit := &quitPrompt{exe: exe}
+	// The updater reaches the quit machinery through this hook rather than
+	// importing Wails into the service layer.
+	state.RequestRestart = quit.requestRestart
 	app := application.New(application.Options{
 		Name:        "anvil",
 		Description: "Minecraft server manager",
@@ -48,7 +53,8 @@ func runGUI() {
 			application.NewService(&services.ModsService{}),
 			application.NewService(&services.UpdateService{}),
 		},
-		ShouldQuit: quit.shouldQuit,
+		ShouldQuit:   quit.shouldQuit,
+		PostShutdown: quit.afterShutdown,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},

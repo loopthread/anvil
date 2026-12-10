@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 
 	"github.com/loopthread/anvil/internal/core/update"
 	"github.com/loopthread/anvil/internal/state"
@@ -30,6 +31,17 @@ func (s *UpdateService) Check() (update.Status, error) {
 // CheckNow forces a fresh check against GitHub on the configured channel.
 func (s *UpdateService) CheckNow() (update.Status, error) {
 	return state.Update.Check(context.Background(), state.Settings.UpdateChannel, true)
+}
+
+// Restart quits and relaunches the app so an installed update takes effect.
+// The desktop entrypoint installs the hook; in headless builds the process is
+// owned by a supervisor, which restarts it instead.
+func (s *UpdateService) Restart() error {
+	if state.RequestRestart == nil {
+		return errors.New("restart Anvil through the service or container that runs it")
+	}
+	state.RequestRestart()
+	return nil
 }
 
 // Apply installs the available update when the binary may replace itself.
