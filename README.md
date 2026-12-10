@@ -143,7 +143,10 @@ The login token comes from `--token`, `ANVIL_WEB_TOKEN`, or is generated on
 first run and saved as `web-token` in the data directory; the server prints the
 URL and token at startup, and the browser asks for it on a login page. The
 server binds loopback by default - put it behind a TLS reverse proxy before
-exposing it to a network. `task build:web` builds a single binary with the
+exposing it to a network. Failed logins are rate limited (10 attempts, then a
+5-minute lockout per client), and the session cookie is `HttpOnly`,
+`SameSite=Strict` and marked `Secure` when the request really arrives over TLS.
+`task build:web` builds a single binary with the
 frontend embedded; a plain `-tags server` build serves `frontend/dist` from disk.
 
 ### Docker

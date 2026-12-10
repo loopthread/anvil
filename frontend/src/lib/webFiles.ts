@@ -1,6 +1,6 @@
 // Typed helpers for the browser-side file picker. The FileService only exists
 // on the web transport, so these are not part of the generated bindings.
-import { webServices } from "./web";
+import { notifyUnauthorized, webServices } from "./web";
 
 export interface PathEntry {
   name: string;
@@ -26,6 +26,9 @@ export async function uploadFiles(files: FileList | File[]): Promise<string[]> {
   const form = new FormData();
   for (const file of Array.from(files)) form.append("file", file, file.name);
   const res = await fetch("/api/upload", { method: "POST", body: form });
+  if (res.status === 401) {
+    notifyUnauthorized();
+  }
   if (!res.ok) {
     let message = res.statusText || `Upload failed (${res.status})`;
     try {

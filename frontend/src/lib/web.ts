@@ -19,6 +19,18 @@ interface CallResponse {
   error?: string;
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Register what runs when a call is rejected because the session is gone. */
+export function onUnauthorized(handler: () => void): void {
+  unauthorizedHandler = handler;
+}
+
+/** Report that the server no longer accepts this session (also used by uploads). */
+export function notifyUnauthorized(): void {
+  unauthorizedHandler?.();
+}
+
 async function call(service: string, method: string, args: unknown[]): Promise<unknown[]> {
   const res = await fetch("/api/call", {
     method: "POST",
@@ -30,6 +42,10 @@ async function call(service: string, method: string, args: unknown[]): Promise<u
     body = (await res.json()) as CallResponse;
   } catch {
     // Non-JSON error page; fall back to the status text below.
+  }
+  if (res.status === 401) {
+    notifyUnauthorized();
+    throw new Error(body?.error || "authentication required");
   }
   if (!res.ok) {
     throw new Error(body?.error || res.statusText || `Request failed (${res.status})`);

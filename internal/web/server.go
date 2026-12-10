@@ -24,6 +24,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +65,7 @@ type Server struct {
 	services  map[string]any
 	events    *events.Bus
 	uploadDir string
+	login     *loginLimiter
 }
 
 // New builds the web server from the process-wide state. state.Init must have
@@ -95,6 +97,7 @@ func newServer(token string, assets fs.FS, services map[string]any, bus *events.
 		services:  services,
 		events:    bus,
 		uploadDir: filepath.Join(state.Paths.Cache, "uploads"),
+		login:     newLoginLimiter(),
 	}
 	idx, err := fs.ReadFile(assets, indexFile)
 	if err != nil {
@@ -217,6 +220,19 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	client := clientKey(r)
+	if wait := s.login.blockedFor(client); wait > 0 {
+		seconds := int(wait / time.Second)
+		if wait%time.Second != 0 {
+			seconds++
+		}
+		if seconds < 1 {
+			seconds = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeJSONError(w, http.StatusTooManyRequests, "too many failed login attempts; try again later")
+		return
+	}
 	var body struct {
 		Token string `json:"token"`
 	}
@@ -225,14 +241,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.validToken(strings.TrimSpace(body.Token)) {
+		s.login.fail(client)
 		writeJSONError(w, http.StatusUnauthorized, "invalid token")
 		return
 	}
+	s.login.reset(client)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    s.token,
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(tokenLifetime / time.Second),
 	})
