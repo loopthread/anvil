@@ -30,12 +30,12 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 
 - Every commit and PR title follows Conventional Commits (`feat:`, `fix:`, ...).
   PR titles become commit messages on squash merge.
-- `release-please` owns version bumps, `CHANGELOG.md` and release tags via the
-  shared `loopthread/.github` workflow. Never hand-edit versions or push
-  release tags; merge the release PR instead.
-- Merging the release PR tags a stable release; pushes to `main` publish the
-  moving `unstable` prerelease. Both are published by the shared
-  `publish.yml` workflow.
+- `release-please` owns version bumps and `CHANGELOG.md` via the shared
+  `loopthread/.github` workflow. Never hand-edit versions. Merging its
+  release PR only lands the bump; a stable release publishes only when a
+  maintainer pushes the `vX.Y.Z` tag manually.
+- Pushes to `main` publish the moving `unstable` prerelease; stable
+  releases are published by the shared `publish.yml` workflow on tag push.
 
 ## Architecture
 
