@@ -182,16 +182,20 @@ Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it builds
 server and desktop binaries for every OS/arch (desktop via the
 `wails-cross` Docker cross-compile image), Linux `.deb`/`.rpm` packages, a
 Windows NSIS installer and a macOS `.app`/`.dmg`, publishes a multi-arch
-Docker image to GHCR (`ghcr.io/loopthread/anvil`), and attaches everything
-plus `SHA256SUMS.txt` to a GitHub Release. A `workflow_dispatch` run with a
-`version` input performs the same builds without publishing (dry run).
+Docker image to GHCR (`ghcr.io/loopthread/anvil`), and publishes everything
+through the shared `loopthread/.github` `publish.yml` workflow as a GitHub
+Release with `manifest.json` and `SHA256SUMS.txt`. Tags are created by
+`release-please`: merge its release PR to cut a release. A
+`workflow_dispatch` run with a `version` input performs the same builds
+without publishing (dry run).
 Pushes to `main` also run `.github/workflows/nightly.yml`, which rebuilds
-the raw server/desktop archives and republishes them to the moving
-`unstable` prerelease — the opt-in unstable self-update channel.
+the raw server/desktop archives and replaces the moving `unstable`
+prerelease — the opt-in unstable self-update channel.
 All builds are driven by `scripts/release.sh`, which can also be run
 locally (`scripts/release.sh server|desktop|linux-packages|checksums|smoke`).
 Release artifacts are currently **unsigned**; the updater verifies downloads
-against the release's SHA256 checksums over TLS.
+against the checksums in the release's `manifest.json` (falling back to
+`SHA256SUMS.txt` for older releases) over TLS.
 
 ## Data directory
 
