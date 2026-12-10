@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { InstanceService, errorMessage } from "../lib/api";
 import type { PlayerList } from "../lib/api";
 import type { MenuItem } from "../lib/menu";
-import { isRunning } from "../lib/store";
+import { isRunning, refreshInstances, useInstanceStore } from "../lib/store";
 import { toast } from "../lib/toast";
 import ActionMenu from "./ActionMenu.vue";
 import Icon from "./Icon.vue";
@@ -30,12 +30,16 @@ const reason = ref("");
 const whitelistOut = ref("");
 const prompt = ref<{ player: string; action: "kick" | "ban"; reason: string } | null>(null);
 
+const store = useInstanceStore();
+
 const running = computed(() => isRunning(props.instanceId));
+const instance = computed(() => store.instances.find((i) => i.ID === props.instanceId));
+const rconEnabled = computed(() => instance.value?.RCONEnabled ?? true);
 const online = computed(() => players.value?.players ?? []);
 const needsReason = computed(() => action.value === "kick" || action.value === "ban");
 
 async function loadPlayers() {
-  if (!running.value) return;
+  if (!running.value || !rconEnabled.value) return;
   loading.value = true;
   error.value = "";
   try {
@@ -156,6 +160,29 @@ async function whitelist(cmd: "on" | "off" | "list") {
   }
 }
 
+async function setRCON(enabled: boolean) {
+  if (busy.value) return;
+  busy.value = enabled ? "rcon-on" : "rcon-off";
+  error.value = "";
+  try {
+    await InstanceService.SetRCONEnabled(props.instanceId, enabled);
+    await refreshInstances(false);
+    players.value = null;
+    toast(
+      enabled
+        ? "RCON enabled — restart the server to apply"
+        : "RCON disabled — restart the server to apply",
+      "success",
+    );
+    if (enabled) await loadPlayers();
+  } catch (e) {
+    error.value = errorMessage(e);
+    toast(error.value, "error");
+  } finally {
+    busy.value = "";
+  }
+}
+
 watch(running, (isOn) => {
   if (isOn) loadPlayers();
 });
@@ -165,6 +192,24 @@ onMounted(loadPlayers);
 
 <template>
   <div class="players">
+    <div v-if="!rconEnabled" class="card-pad panel">
+      <div class="spread">
+        <h3>RCON is off</h3>
+        <button class="btn primary xs" :disabled="!!busy" @click="setRCON(true)">
+          <span v-if="busy === 'rcon-on'" class="spinner" />
+          <Icon v-else name="play" :size="12" />
+          Enable RCON
+        </button>
+      </div>
+      <p class="hint">
+        Player management, remote commands and stopping a server started by another Anvil
+        process need RCON. Enabling it opens port
+        <span class="mono">{{ instance?.RCONPort ?? "—" }}</span> on every interface; restart
+        the server to apply.
+      </p>
+    </div>
+
+    <template v-else>
     <div class="card-pad panel">
       <div class="spread">
         <div class="row">
@@ -226,7 +271,21 @@ onMounted(loadPlayers);
       </div>
       <pre v-if="whitelistOut" class="wl-out">{{ whitelistOut }}</pre>
       <div v-else class="muted small">Whitelist contents will appear here.</div>
+
+      <div class="section-divider" />
+
+      <div class="spread">
+        <span class="muted small">
+          RCON is on: player management and remote commands need it, and it listens on every
+          interface.
+        </span>
+        <button class="btn xs ghost" :disabled="!!busy" @click="setRCON(false)">
+          <span v-if="busy === 'rcon-off'" class="spinner" />
+          Turn off
+        </button>
+      </div>
     </div>
+    </template>
 
     <div v-if="error" class="error-box">{{ error }}</div>
 

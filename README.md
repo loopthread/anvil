@@ -41,6 +41,8 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
   server stays stopped until you accept it, in the app or with
   `anvil instance accept-eula`, and Anvil records who accepted and when.
 - **RCON**: command palette, player management (kick/ban/op/whitelist), broadcasts.
+  Vanilla RCON always listens on every interface, so it can be turned off per
+  instance; player management and remote commands then need it re-enabled.
 - **Logs**: live console with search and level filtering, persisted and rotated,
   crash report viewer with the report count kept bounded.
 - **Multi-process safe**: the CLI and the GUI can see, attach to and stop each
@@ -85,8 +87,10 @@ anvil gui
 anvil instance list
 anvil instance create --name N --mc V [--loader vanilla|fabric|quilt|forge|neoforge]
                       [--loader-version V] [--port N] [--memory MB] [--accept-eula]
+                      [--no-rcon]
 anvil instance start|stop|restart|delete ID
 anvil instance accept-eula ID
+anvil instance set-rcon ID on|off
 anvil instance send ID "command"
 anvil instance logs ID
 anvil instance console ID

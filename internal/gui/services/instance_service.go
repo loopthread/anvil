@@ -46,6 +46,13 @@ func (s *InstanceService) AcceptEULA(id string) error {
 	return err
 }
 
+// SetRCONEnabled turns the instance's RCON console on or off. The change is
+// written to server.properties and applies on the next server start.
+func (s *InstanceService) SetRCONEnabled(id string, enabled bool) error {
+	_, err := state.Inst.SetRCONEnabled(id, enabled)
+	return err
+}
+
 func (s *InstanceService) SendCommand(id, cmd string) error {
 	return state.Inst.SendCommand(id, cmd)
 }

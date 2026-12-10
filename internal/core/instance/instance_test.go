@@ -193,7 +193,7 @@ func TestWriteServerPropertiesMerges(t *testing.T) {
 	if err := os.WriteFile(path, []byte(existing), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	in := Instance{Name: "Test", Port: 25570, RCONPort: 25580, RCONPassword: "secret"}
+	in := Instance{Name: "Test", Port: 25570, RCONPort: 25580, RCONPassword: "secret", RCONEnabled: true}
 	if err := WriteServerProperties(dir, in); err != nil {
 		t.Fatal(err)
 	}
@@ -321,5 +321,25 @@ func TestStartAdoptsEULAFromFile(t *testing.T) {
 	}
 	if stored.EULAAcceptedAt.IsZero() {
 		t.Fatal("an acceptance read from eula.txt was not recorded")
+	}
+}
+
+func TestWriteServerPropertiesDisablesRCON(t *testing.T) {
+	dir := t.TempDir()
+	// The zero value is "disabled": WriteServerProperties must record whatever
+	// the instance says, not assume RCON is wanted.
+	in := Instance{Name: "Test", Port: 25565, RCONPort: 25575, RCONPassword: "secret"}
+	if err := WriteServerProperties(dir, in); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "server.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "enable-rcon=false") {
+		t.Fatalf("expected enable-rcon=false:\n%s", data)
+	}
+	if !strings.Contains(string(data), "rcon.password=secret") {
+		t.Fatalf("the password should be kept for when RCON is re-enabled:\n%s", data)
 	}
 }

@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS instances (
 	port INTEGER NOT NULL DEFAULT 25565,
 	rcon_port INTEGER NOT NULL DEFAULT 25575,
 	rcon_password TEXT NOT NULL DEFAULT '',
+	rcon_enabled INTEGER NOT NULL DEFAULT 1,
 	memory_mb INTEGER NOT NULL DEFAULT 2048,
 	modpack_id TEXT NOT NULL DEFAULT '',
 	modpack_version TEXT NOT NULL DEFAULT '',
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS download_cache (
 		"ALTER TABLE instances ADD COLUMN modpack_version_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE instances ADD COLUMN backup_interval_hours INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE instances ADD COLUMN backup_keep INTEGER NOT NULL DEFAULT 10",
+		"ALTER TABLE instances ADD COLUMN rcon_enabled INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE instances ADD COLUMN eula_accepted_at TEXT NOT NULL DEFAULT ''",
 	} {
 		_, _ = db.Exec(stmt)

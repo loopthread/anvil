@@ -11,6 +11,12 @@ export interface CreateRequest {
     "AutoRestart": boolean;
     "SkipServerInstall": boolean;
     "AcceptEULA": boolean;
+
+    /**
+     * DisableRCON turns off the instance's RCON console; the zero value keeps
+     * the default, which is enabled.
+     */
+    "DisableRCON": boolean;
     "ModpackID": string;
     "ModpackVersion": string;
     "ModpackName": string;
@@ -30,6 +36,14 @@ export interface Instance {
     "Port": number;
     "RCONPort": number;
     "RCONPassword": string;
+
+    /**
+     * RCONEnabled controls whether Anvil enables the server's RCON console.
+     * It is on by default because player management, remote commands and the
+     * graceful cross-process stop need it, but vanilla RCON always listens on
+     * every interface, so the operator can turn it off per instance.
+     */
+    "RCONEnabled": boolean;
     "MemoryMB": number;
     "ModpackID": string;
     "ModpackVersion": string;

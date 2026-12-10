@@ -34,6 +34,7 @@ const form = reactive({
   port: 25565,
   memory: 2048,
   acceptEula: false,
+  rcon: true,
 });
 
 onMounted(async () => {
@@ -80,6 +81,7 @@ async function submit() {
       AutoRestart: false,
       SkipServerInstall: false,
       AcceptEULA: form.acceptEula,
+      DisableRCON: !form.rcon,
       ModpackID: "",
       ModpackVersion: "",
       ModpackName: "",
@@ -141,7 +143,16 @@ async function submit() {
         start can take a minute.
       </p>
 
-      <label class="eula">
+      <label class="check-box">
+        <input v-model="form.rcon" type="checkbox" />
+        <span>
+          Enable RCON for player management and remote commands. It listens on
+          <strong>all interfaces</strong> on port {{ form.port + 10 }}, so turn it off if
+          that port is reachable from untrusted networks.
+        </span>
+      </label>
+
+      <label class="check-box">
         <input v-model="form.acceptEula" type="checkbox" />
         <span>
           I accept the
@@ -186,7 +197,7 @@ async function submit() {
   margin: 0;
   line-height: 1.4;
 }
-.eula {
+.check-box {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
@@ -197,11 +208,11 @@ async function submit() {
   font-size: 0.78rem;
   line-height: 1.45;
 }
-.eula input {
+.check-box input {
   margin-top: 0.15rem;
   flex: 0 0 auto;
 }
-.eula a {
+.check-box a {
   color: var(--primary);
 }
 .actions {

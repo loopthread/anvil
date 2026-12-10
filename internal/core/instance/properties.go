@@ -245,7 +245,7 @@ func ManagedServerProperties(in Instance) [][2]string {
 		{"server-port", fmt.Sprint(in.Port)},
 		{"rcon.port", fmt.Sprint(in.RCONPort)},
 		{"rcon.password", in.RCONPassword},
-		{"enable-rcon", "true"},
+		{"enable-rcon", fmt.Sprint(in.RCONEnabled)},
 		{"motd", motd},
 	}
 }
