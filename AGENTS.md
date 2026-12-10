@@ -103,6 +103,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - The Minecraft EULA is never accepted implicitly: `eula.txt` is written `true` only by `Manager.AcceptEULA` (GUI prompt, `--accept-eula`, or `anvil instance accept-eula`), and `Manager.Start` refuses an instance whose record and `eula.txt` both lack an acceptance. An existing `eula=true` is adopted and recorded, so hand-edited files keep working. Bump `EULAURL` rather than inventing new acceptance state.
 - Java runtimes live in stable per-major slots under `<data>/java/runtimes/temurin-<major>/`, each with a `runtime.json`; `java.Manager.List()` reads them.
 - RCON password/port come from the instance record; RCON auth expects a single response packet.
+- Web auth is one token: `handleLogin` is rate limited per client (`login.go`: 10 failures, then 5 minutes), the session cookie holds the token itself, and it is only marked `Secure` when the request is TLS (`r.TLS` or `X-Forwarded-Proto`) because Anvil serves plain HTTP. A 401 from `/api/call` or `/api/upload` makes the frontend reload into the login screen.
 - Process state is not only in memory: `serverproc` consults `procreg` under `<data>/run`. A server started by another process (or a crashed GUI/CLI) is still visible, stoppable and loggable.
 - `anvil instance start` runs in the foreground and blocks until the server stops; `anvil instance stop` from another terminal stops it.
 - Server output is persisted to `<data>/logs/<id>.log`; `Logs` falls back to tailing that file when no local process handle exists.
