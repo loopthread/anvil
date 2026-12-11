@@ -2,10 +2,10 @@
 name: CI
 
 on:
-  # Branch pushes only: tag pushes are covered by release.yml, and the
-  # moving `unstable` tag churned by nightly.yml must not trigger CI.
+  # Pull requests run CI once per change. Pushes to main run it after a merge;
+  # other branch pushes do not, so a branch is not built twice.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 permissions:
