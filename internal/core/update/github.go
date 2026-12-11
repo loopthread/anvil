@@ -39,7 +39,7 @@ type ghRelease struct {
 }
 
 // ManifestAssetName is the machine-readable release manifest attached by the
-// shared loopthread/.github publish workflow.
+// shared loopthread/workflows publish workflow.
 const ManifestAssetName = "manifest.json"
 
 // ghManifest is the release manifest: the authoritative version, commit and

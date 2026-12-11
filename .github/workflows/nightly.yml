@@ -9,7 +9,7 @@
 #
 # The stamped version is 0.0.0-unstable.<yyyymmdd>.<short-sha>, unique per
 # push, and the full commit is stamped alongside it. Publishing goes through
-# the shared loopthread/.github publish workflow, which replaces the moving
+# the shared loopthread/workflows publish workflow, which replaces the moving
 # `unstable` release so the tag always points at the newest main commit;
 # clients tolerate the brief 404 window.
 name: Nightly
@@ -38,7 +38,7 @@ jobs:
     steps:
       - name: Version
         id: version
-        uses: loopthread/.github/.github/actions/unstable-version@main
+        uses: loopthread/workflows/.github/actions/unstable-version@main
         with:
           # Anvil has no stable release yet; the base moves with the app
           # version once it has one.
@@ -168,7 +168,7 @@ jobs:
     needs: [version, server, desktop-cross, desktop-linux-arm64]
     permissions:
       contents: write
-    uses: loopthread/.github/.github/workflows/publish.yml@main
+    uses: loopthread/workflows/.github/workflows/publish.yml@main
     with:
       app: anvil
       channel: unstable

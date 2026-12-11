@@ -206,7 +206,7 @@ server and desktop binaries for every OS/arch (desktop via the
 `wails-cross` Docker cross-compile image), Linux `.deb`/`.rpm` packages, a
 Windows NSIS installer and a macOS `.app`/`.dmg`, publishes a multi-arch
 Docker image to GHCR (`ghcr.io/loopthread/anvil`), and publishes everything
-through the shared `loopthread/.github` `publish.yml` workflow as a GitHub
+through the shared `loopthread/workflows` `publish.yml` workflow as a GitHub
 Release with `manifest.json` and `SHA256SUMS.txt`. Tags are created by
 `release-please`: merge its release PR to cut a release. A
 `workflow_dispatch` run with a `version` input performs the same builds
