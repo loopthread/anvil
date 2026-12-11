@@ -35,6 +35,12 @@ var (
 	AppVersion = "0.1.0-dev"
 	AppCommit  string
 
+	// RequestRestart asks the desktop app to quit and relaunch itself, which
+	// the updater uses after replacing the binary. The GUI entrypoint installs
+	// the hook; it stays nil in headless builds, where a supervisor owns the
+	// process.
+	RequestRestart func()
+
 	Update  *update.Manager
 	Java    *java.Manager
 	Proc    *serverproc.Manager

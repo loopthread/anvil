@@ -55,7 +55,8 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
 - **Self-update**: checks GitHub Releases on startup (at most once a day;
   opt out in Settings). The stable channel follows tagged releases; the
   opt-in unstable channel tracks builds from every push to `main`. Raw
-  binaries install in place after SHA256 verification; packaged installs
+  binaries install in place after SHA256 verification and the desktop app
+  offers to restart into the new version; packaged installs
   (`.deb`/`.rpm`, Windows installer, macOS `.app`, Docker) link to the
   release instead.
 - **Cross-platform**: Windows/Linux (amd64), macOS (arm64).

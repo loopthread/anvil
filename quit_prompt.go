@@ -5,6 +5,8 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -24,11 +26,16 @@ import (
 type quitPrompt struct {
 	app    *application.App
 	window *application.WebviewWindow
+	// exe is the path this process was started from, captured before an update
+	// can replace the file. On Linux os.Executable() would point at the deleted
+	// old inode once the binary has been swapped.
+	exe string
 
 	mu        sync.Mutex
 	lastAsk   time.Time
 	confirmed bool // the user decided to quit
 	stopping  bool // servers are being stopped before quitting
+	restart   bool // relaunch once the app has shut down
 }
 
 // attach intercepts the window close. servers are checked on every attempt, so
@@ -146,11 +153,59 @@ func (q *quitPrompt) ask(servers []instance.Instance) {
 	})
 
 	cancel := dialog.AddButton("Cancel")
-	cancel.OnClick(func() {})
+	cancel.OnClick(q.clearRestart)
 
 	dialog.SetDefaultButton(stop)
 	dialog.SetCancelButton(cancel)
 	dialog.Show()
+}
+
+// requestRestart quits so a freshly installed binary can be started. The
+// relaunch itself happens in afterShutdown, once this process has cleaned up.
+func (q *quitPrompt) requestRestart() {
+	q.mu.Lock()
+	q.restart = true
+	q.mu.Unlock()
+	q.app.Quit()
+}
+
+// clearRestart forgets a restart request when the user cancels the quit prompt.
+func (q *quitPrompt) clearRestart() {
+	q.mu.Lock()
+	q.restart = false
+	q.mu.Unlock()
+}
+
+// afterShutdown runs once Wails has torn the app down. Starting the new binary
+// from here means the old process is really gone before it runs.
+func (q *quitPrompt) afterShutdown() {
+	q.mu.Lock()
+	restart := q.restart
+	q.restart = false
+	q.mu.Unlock()
+	if !restart {
+		return
+	}
+	if err := relaunch(q.exe); err != nil {
+		log.Printf("restart: %v", err)
+	}
+}
+
+// relaunch starts exe again, detached from this process, with the arguments it
+// was started with.
+func relaunch(exe string) error {
+	if exe == "" {
+		var err error
+		if exe, err = os.Executable(); err != nil {
+			return err
+		}
+	}
+	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd.Env = os.Environ()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // stopAndQuit stops every running server in parallel, then quits. The stops

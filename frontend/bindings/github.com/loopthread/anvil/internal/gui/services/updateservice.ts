@@ -40,3 +40,12 @@ export function Check(): $CancellablePromise<update$0.Status> {
 export function CheckNow(): $CancellablePromise<update$0.Status> {
     return $Call.ByID(2929416104);
 }
+
+/**
+ * Restart quits and relaunches the app so an installed update takes effect.
+ * The desktop entrypoint installs the hook; in headless builds the process is
+ * owned by a supervisor, which restarts it instead.
+ */
+export function Restart(): $CancellablePromise<void> {
+    return $Call.ByID(4294515043);
+}

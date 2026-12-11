@@ -4,6 +4,8 @@
 import { reactive } from "vue";
 import { UpdateService, errorMessage } from "./api";
 import type { AppUpdateStatus } from "./api";
+import { confirmAction } from "./confirm";
+import { isWeb } from "./web";
 import { toast } from "./toast";
 
 interface AppUpdatesState {
@@ -47,12 +49,30 @@ export function checkAppUpdates(force = false): Promise<void> {
   return inflight;
 }
 
-/** Install the available update in place; the user restarts Anvil after. */
+/** Install the available update in place, then offer to restart into it. */
 export async function applyAppUpdate(): Promise<void> {
   if (state.applying) return;
   state.applying = true;
   try {
     state.status = await UpdateService.Apply();
+    // Only the desktop app can relaunch itself; a web server is restarted by
+    // whatever runs it.
+    if (!isWeb) {
+      const restart = await confirmAction({
+        title: "Restart Anvil?",
+        message: "The update is installed. Restart Anvil now to use the new version?",
+        confirmLabel: "Restart",
+        cancelLabel: "Later",
+      });
+      if (restart.ok) {
+        try {
+          await UpdateService.Restart();
+        } catch {
+          // The app is shutting down; the call may not come back.
+        }
+        return;
+      }
+    }
     toast("Anvil updated. Restart Anvil to use the new version.", "success", 8000);
   } catch (e) {
     const msg = errorMessage(e);
