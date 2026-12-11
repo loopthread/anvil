@@ -54,7 +54,7 @@ and NeoForge servers, Eclipse Temurin Java runtimes, and modpacks from Modrinth.
   token login, a server-side path picker and file uploads.
 - **Self-update**: checks GitHub Releases on startup (at most once a day;
   opt out in Settings). The stable channel follows tagged releases; the
-  opt-in unstable channel tracks builds from every push to `main`. Raw
+  opt-in unstable channel tracks builds from every push to `main` that changes code. Raw
   binaries install in place after SHA256 verification and the desktop app
   offers to restart into the new version; packaged installs
   (`.deb`/`.rpm`, Windows installer, macOS `.app`, Docker) link to the
@@ -211,7 +211,7 @@ Release with `manifest.json` and `SHA256SUMS.txt`. Tags are created by
 `release-please`: merge its release PR to cut a release. A
 `workflow_dispatch` run with a `version` input performs the same builds
 without publishing (dry run).
-Pushes to `main` also run `.github/workflows/nightly.yml`, which rebuilds
+Pushes to `main` that change code also run `.github/workflows/nightly.yml`, which rebuilds
 the raw server/desktop archives and replaces the moving `unstable`
 prerelease — the opt-in unstable self-update channel.
 All builds are driven by `scripts/release.sh`, which can also be run
