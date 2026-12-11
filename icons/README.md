@@ -4,8 +4,8 @@
 artwork in this directory. It is a real SVG — vector geometry, never an
 embedded bitmap. Everything else is a variant or a generated artifact.
 
-This follows the organization convention in `loopthread/.github`
-(`docs/repository-conventions.md`).
+This follows the organization icon convention (private agents repo:
+`docs/repository-conventions.md`).
 
 ## Files
 
