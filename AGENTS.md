@@ -34,8 +34,8 @@ The CLI parses `--data-dir` only during command execution, so state init happens
   `loopthread/workflows` workflow. Never hand-edit versions. Merging its
   release PR only lands the bump; a stable release publishes only when a
   maintainer pushes the `vX.Y.Z` tag manually.
-- Pushes to `main` publish the moving `unstable` prerelease; stable
-  releases are published by the shared `publish.yml` workflow on tag push.
+- Pushes to `main` that change code publish the moving `unstable`
+  prerelease; stable releases are published by the shared `publish.yml` workflow on tag push.
 
 ## Architecture
 
