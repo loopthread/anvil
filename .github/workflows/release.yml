@@ -191,7 +191,13 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Packaging only needs the CLI, but building wails3 with cgo pulls in
+      # internal/operatingsystem, which requires the GTK4/WebKitGTK 6.0 headers
+      # that ubuntu-latest does not ship. A cgo-less CLI runs `tool package`
+      # and `generate .desktop` just fine.
       - name: Install wails3 (matches go.mod wails version)
+        env:
+          CGO_ENABLED: "0"
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
       - name: Add Go bin to PATH
         shell: bash
