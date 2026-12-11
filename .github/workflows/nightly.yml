@@ -1,8 +1,9 @@
 # Unstable channel for Anvil self-update.
 #
-# Every push to main rebuilds the server and desktop binaries (the raw
-# archives only — no .deb/.rpm/NSIS/.dmg) and republishes them to the moving
-# `unstable` prerelease. Clients opted into the unstable channel
+# Every push to main that changes code rebuilds the server and desktop
+# binaries (the raw archives only — no .deb/.rpm/NSIS/.dmg) and republishes
+# them to the moving `unstable` prerelease. Documentation-only pushes skip the
+# build. Clients opted into the unstable channel
 # (Settings → Update channel, `anvil update --channel unstable`) track it via
 # GET /repos/{owner}/{repo}/releases/tags/unstable and read manifest.json;
 # see internal/core/update.
@@ -17,9 +18,6 @@ name: Nightly
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
 
 permissions:
   contents: read
@@ -29,7 +27,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code || 'true' }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!*.md'
+
   version:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Determine version
     runs-on: ubuntu-latest
     timeout-minutes: 5
