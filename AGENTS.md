@@ -20,7 +20,7 @@ Anvil is under active, fast-paced development and makes **no backwards-compatibi
 - Web UI: `anvil web --addr 127.0.0.1:8080` (token from `--token`, `ANVIL_WEB_TOKEN`, or `<data>/web-token`)
 - Docker image: `docker build -t anvil -f build/docker/Dockerfile.server .` (multi-stage: Node builds the frontend, Go builds `server,web`)
 - Generate Wails bindings from the repo root: `wails3 generate bindings -clean=true -ts -i`
-- Release builds: `scripts/release.sh server|desktop|linux-packages|checksums|smoke` (CI in `.github/workflows/release.yml` calls the same script on `v*` tags; version is stamped via `-X …/internal/cli.Version`, `VITE_ANVIL_VERSION`, and `scripts/release.sh stamp` for packaging metadata — restore stamped files with `git checkout -- build/<file>`). The source commit is stamped via `-X …/internal/cli.Commit` (`scripts/release.sh`, the Dockerfiles and the `build/*/Taskfile.yml` BUILD_FLAGS all pass it). Linux/arm64 desktop needs an arm64 Docker host (see the `desktop-linux-arm64` job). Publishing goes through the shared `loopthread/.github` `publish.yml` workflow: stable releases come from `v*` tags, and pushes to `main` run `.github/workflows/nightly.yml`, which republishes the moving `unstable` prerelease. Every release carries `manifest.json`, which the updater treats as authoritative for version, commit and asset checksums.
+- Release builds: `scripts/release.sh server|desktop|linux-packages|checksums|smoke` (CI in `.github/workflows/release.yml` calls the same script on `v*` tags; version is stamped via `-X …/internal/cli.Version`, `VITE_ANVIL_VERSION`, and `scripts/release.sh stamp` for packaging metadata — restore stamped files with `git checkout -- build/<file>`). The source commit is stamped via `-X …/internal/cli.Commit` (`scripts/release.sh`, the Dockerfiles and the `build/*/Taskfile.yml` BUILD_FLAGS all pass it). Linux/arm64 desktop needs an arm64 Docker host (see the `desktop-linux-arm64` job). Publishing goes through the shared `loopthread/workflows` `publish.yml` workflow: stable releases come from `v*` tags, and pushes to `main` run `.github/workflows/nightly.yml`, which republishes the moving `unstable` prerelease. Every release carries `manifest.json`, which the updater treats as authoritative for version, commit and asset checksums.
 
 Plain `go test ./...` fails on machines without Wails' GTK/WebKit development libraries, because `internal/gui/services` imports Wails. CI (`.github/workflows/ci.yml`) therefore only vets/tests the server-tagged core, CLI, state and headless entrypoint, then builds the headless binary.
 
@@ -31,7 +31,7 @@ The CLI parses `--data-dir` only during command execution, so state init happens
 - Every commit and PR title follows Conventional Commits (`feat:`, `fix:`, ...).
   PR titles become commit messages on squash merge.
 - `release-please` owns version bumps and `CHANGELOG.md` via the shared
-  `loopthread/.github` workflow. Never hand-edit versions. Merging its
+  `loopthread/workflows` workflow. Never hand-edit versions. Merging its
   release PR only lands the bump; a stable release publishes only when a
   maintainer pushes the `vX.Y.Z` tag manually.
 - Pushes to `main` publish the moving `unstable` prerelease; stable
