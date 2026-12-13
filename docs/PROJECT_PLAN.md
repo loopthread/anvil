@@ -99,7 +99,8 @@ multi-process registry, config file browser and `server.properties` editor.
   Releases on GUI/web startup (24h-throttled, opt-out in Settings) and via
   `anvil update [--check] [--channel stable|unstable]`. The `unstable`
   channel tracks the moving prerelease that `.github/workflows/nightly.yml`
-  rebuilds from every push to main (version `0.0.0-unstable.<date>.<sha>`,
+  rebuilds from every push to main that changes code (version
+  `<base>-unstable.<date>.<sha>`, base from `.release-please-manifest.json`,
   commit stamped at build time). Raw binaries verify SHA256SUMS/the asset
   digest and replace themselves; packaged and Docker installs only get a
   release-page link. Java update checking is implemented

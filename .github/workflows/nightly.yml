@@ -8,9 +8,11 @@
 # GET /repos/{owner}/{repo}/releases/tags/unstable and read manifest.json;
 # see internal/core/update.
 #
-# The stamped version is 0.0.0-unstable.<yyyymmdd>.<short-sha>, unique per
-# push, and the full commit is stamped alongside it. Publishing goes through
-# the shared loopthread/workflows publish workflow, which replaces the moving
+# The stamped version is <base>-unstable.<yyyymmdd>.<short-sha>, where
+# <base> is the last stable version in .release-please-manifest.json,
+# unique per push, and the full commit is stamped alongside it.
+# Publishing goes through the shared loopthread/workflows publish
+# workflow, which replaces the moving
 # `unstable` release so the tag always points at the newest main commit;
 # clients tolerate the brief 404 window.
 name: Nightly
@@ -48,13 +50,18 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+      - id: base
+        name: Base version from release-please manifest
+        run: |
+          base=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('.release-please-manifest.json').read_text())['.'])")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "base version: $base"
       - name: Version
         id: version
         uses: loopthread/workflows/.github/actions/unstable-version@main
         with:
-          # Anvil has no stable release yet; the base moves with the app
-          # version once it has one.
-          base-version: "0.0.0"
+          base-version: ${{ steps.base.outputs.base }}
 
   server:
     name: Server binaries
