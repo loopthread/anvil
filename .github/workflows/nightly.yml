@@ -63,17 +63,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 12
       - name: Build server binaries (all targets)
@@ -86,7 +86,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: ./scripts/release.sh smoke
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-server
           path: dist-release/anvil-${{ needs.version.outputs.version }}-server-*
@@ -99,19 +99,19 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 12
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Build wails-cross image (cached)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: build/docker
           file: build/docker/Dockerfile.cross
@@ -128,7 +128,7 @@ jobs:
           DESKTOP_TARGETS: "linux/amd64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
         run: ./scripts/release.sh desktop
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-desktop
           path: dist-release/anvil-${{ needs.version.outputs.version }}-desktop-*
@@ -141,19 +141,19 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 12
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Build wails-cross image (cached)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: build/docker
           file: build/docker/Dockerfile.cross
@@ -169,7 +169,7 @@ jobs:
           DESKTOP_TARGETS: "linux/arm64"
         run: ./scripts/release.sh desktop
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-desktop-linux-arm64
           path: dist-release/anvil-${{ needs.version.outputs.version }}-desktop-linux-arm64.tar.gz
