@@ -2,13 +2,19 @@
 
 ## Project
 
-Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
-(`github.com/loopthread/anvil`, Go 1.26 in `go.mod`).
+Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
+
+- `main` is protected: work on a branch and open a PR (squash-merged); do
+  not push to `main` directly.
+- Instruction sources beyond this file: `README.md` (user-facing),
+  `frontend/README.md`, and `icons/README.md`. `docs/PROJECT_PLAN.md` is a
+  historical plan whose header/status predate 0.1.0 — trust code and
+  workflows over it where they disagree.
 
 ## Compatibility and user data
 
-- 0.1.0, the first stable release, shipped 2026-12-11. No compatibility
-  promise is documented beyond SemVer release tags (see Releases), but
+- 0.1.0 is released. No compatibility promise is documented beyond SemVer
+  release tags (see Releases), but
   treat existing on-disk user data as real: instance directories,
   `server.properties`, backups and the database. Prefer additive
   migrations over format breaks (see Data).
@@ -20,7 +26,8 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
   (`vue-tsc` type-check, then Vite).
 - Desktop: `go build .`. Headless: `go build -tags server -o anvil-server .`
   (`task build:server` writes `bin/anvil-server` with `server,production`
-  tags; `task build:web` embeds the frontend in a single binary).
+  tags; `task build:web` writes the same path with `server,web`, embedding
+  the frontend in a single binary).
 - Dev GUI: `task dev` (Wails; Vite on port 9245, override with
   `WAILS_VITE_PORT`).
 - Tests/vet: `go test -tags server . ./internal/core/... ./internal/cli/... ./internal/state/... ./internal/web/...`
@@ -32,15 +39,19 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
   frontend build are the verification steps.
 - Web UI: `anvil web --addr 127.0.0.1:8080` (token from `--token`,
   `ANVIL_WEB_TOKEN`, or `<data>/web-token`; a plain `-tags server` build
-  serves `frontend/dist` from disk).
+  serves the `--assets` dir, default `frontend/dist`, from disk).
 - Docker image: `docker build -t anvil -f build/docker/Dockerfile.server .`
-  (multi-stage: Node builds the frontend, Go builds `server,web`).
+  (multi-stage: Node builds the frontend, Go builds `server,web`; keep the
+  runtime base glibc-capable — the downloaded Temurin JRE will not exec on
+  `distroless/static`).
 - Regenerate Wails bindings from the repo root after changing service
   signatures: `wails3 generate bindings -clean=true -ts -i`.
-- Local release builds: `scripts/release.sh server|desktop|linux-packages|checksums|smoke|stamp`
+- Local release builds: `scripts/release.sh stamp|frontend|server|desktop|linux-packages|checksums|smoke|all`
   (CI's `release.yml` calls the same script; see Releases).
 - Docs-only changes (root `*.md`, `docs/**`) skip CI/nightly code jobs
   by design (`changes` gate) — skipped checks on a docs PR are expected.
+  Nested Markdown (e.g. `icons/README.md`, `frontend/README.md`) counts
+  as code.
 - The CLI parses `--data-dir` only during command execution: `state.Init`
   runs in `PersistentPreRunE` (and in `gui_run.go` for the GUI). Do not
   call `state.Init` before flags are parsed.
@@ -51,16 +62,17 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
   Cobra, or frontend packages. `internal/cli`, `internal/gui/services`
   and `internal/state` are thin adapters over core.
 - Entrypoints split by build tag: `gui_run.go` (`!server`, embeds
-  `frontend/dist`, registers GUI services — add new services there) and
+  `frontend/dist`, registers GUI services — add new services there),
+  `web_assets.go` (`server,web`, embeds `frontend/dist` for headless), and
   `gui_run_server.go` (`server`, where a bare `anvil` prints help).
   `main.go` intercepts a leading `gui` argument before Cobra sees it.
   Headless builds compile the GUI service layer only because dialogs are
   stubbed under `-tags server`; the web UI replaces them with
   `FileService` + `PathPicker` and `/api/upload`.
 - Global runtime state lives in `internal/state` (`state.Init`).
-  `state.AppVersion`/`AppCommit` are set from the stamped `cli.Version`/
-  `Commit` before `state.Init` (CLI: `PersistentPreRunE`; GUI:
-  `gui_run.go`) — the updater reads them.
+  `state.AppVersion`/`AppCommit` are set from `cli.Version`/
+  `cli.EffectiveCommit()` before `state.Init` (CLI: `PersistentPreRunE`;
+  GUI: `gui_run.go`) — the updater reads them.
 - `internal/core/procreg` is the on-disk process registry and
   `serverproc.Manager` owns process state through it, so a server started
   by another process (or a crashed GUI/CLI) is still visible, stoppable
@@ -73,9 +85,11 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
 - `internal/web` serves the browser UI (`anvil web`): a JSON-RPC bridge
   over the same GUI services, SSE progress events and token auth.
   `frontend/src/lib/web.ts` switches the Vue app to that transport when
-  the server injects `window.__ANVIL_WEB__`; keep the web service map in
-  `internal/web/server.go` in sync with `gui_run.go`. Shared instance
-  state lives in `frontend/src/lib/store.ts` — reuse it, don't duplicate.
+  the server injects `window.__ANVIL_WEB__`; keep all registrations in
+  sync: `gui_run.go`, `webServices()` in `internal/web/server.go`, and
+  `frontend/src/lib/web.ts` plus its `api.ts` exports (`FileService` is
+  web-only in the latter two). Shared instance state lives in
+  `frontend/src/lib/store.ts` — reuse it, don't duplicate.
 - `internal/core/update`: `stable` follows tags; opt-in `unstable`
   follows the moving prerelease rebuilt from `main`. Raw binaries
   self-replace after SHA256 verification against `manifest.json`;
@@ -89,7 +103,7 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
   override in `<config>/anvil/location.toml` (written when the GUI changes
   the data directory), then the OS default.
 - Layout (`config.Paths`): `config.toml`, `anvil.db`,
-  `instances/<id>/` (`instance.toml` + `server/`), `java/`, `cache/`,
+  `instances/<id>/` (`instance.toml` + `server/`), `java/runtimes/`, `cache/`,
   `backups/`, `run/` (process registry), `logs/` (persisted server
   output). The generated web login token lives in `web-token`.
 - SQLite uses `modernc.org/sqlite` (pure Go). Schema migrations are in
@@ -103,9 +117,7 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
 ## Minecraft, Java, and modpacks
 
 - Minecraft versions come from Mojang's version manifest
-  (`internal/core/instance/versions.go`); the GUI lists releases through
-  `InstanceService.MCVersions`. Since 2026 Minecraft uses year-based
-  versions (`26.1`, `26.3`, …); `26.x` requires Java 25.
+  (`internal/core/instance/versions.go`).
 - Prefer `instance.ResolveRequiredJava(ctx, mc)` (Mojang metadata) over
   the `RequiredJava(mc)` heuristic, which is only a fallback when the
   network is unavailable.
@@ -129,9 +141,8 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
 - `icons/icon.svg` is the canonical icon and only source of truth
   (organization convention: `docs/repository-conventions.md` in the
   private agents repo). It must stay a real vector SVG — never embed a
-  bitmap. Variants are `icon-mark.svg` and `icon-favicon.svg`
-  (`frontend/public/anvil.svg` copies the favicon). Platform artifacts
-  are generated, never hand-edited; steps are in `icons/README.md`.
+  bitmap. `icons/README.md` lists the variants, generated platform
+  artifacts, and regeneration steps — never hand-edit the artifacts.
   `build/windows/icon.ico`, `build/darwin/icons.icns` and
   `build/darwin/Assets.car` are generated by every build and
   gitignored — never commit them.
@@ -164,8 +175,8 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI
 - Release builds go through `scripts/release.sh` (see Commands). The
   source commit is stamped via `-X …/internal/cli.Commit` everywhere
   (script, Dockerfiles, `build/*/Taskfile.yml` BUILD_FLAGS). Linux/arm64
-  desktop needs an arm64 Docker host (see the `desktop-linux-arm64` job
-  in `release.yml`).
+  desktop needs an arm64 Docker host — or `ALLOW_CROSS_EMULATION=1` with
+  binfmt/QEMU (see the `desktop-linux-arm64` job in `release.yml`).
 
 ## Quirks
 
