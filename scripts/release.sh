@@ -99,11 +99,17 @@ ensure_frontend() {
 # stamp them all from $VERSION in one place.
 mode_stamp() {
     log "stamp: setting packaging metadata version to ${VERSION}"
+    # The two Windows numeric version fields must not carry a -dev/-rc
+    # suffix: project.nsi appends ".0" to INFO_PRODUCTVERSION for
+    # VIFileVersion/VIProductVersion (X.X.X.X), and info.json's fixed
+    # file_version is numeric too. Stamp those with the X.Y.Z core;
+    # keep the full VERSION everywhere a free-form string is accepted.
+    local version_core="${VERSION%%[-+]*}"
     sed -i.bak -E "s/^  version: \".*\"/  version: \"${VERSION}\"/" build/config.yml
-    sed -i.bak -E "s/\"file_version\": \".*\"/\"file_version\": \"${VERSION}\"/" build/windows/info.json
+    sed -i.bak -E "s/\"file_version\": \".*\"/\"file_version\": \"${version_core}\"/" build/windows/info.json
     sed -i.bak -E "s/\"ProductVersion\": \".*\"/\"ProductVersion\": \"${VERSION}\"/" build/windows/info.json
     sed -i.bak -E "s/^version: \".*\"/version: \"${VERSION}\"/" build/linux/nfpm/nfpm.yaml
-    sed -i.bak -E "s/(!define INFO_PRODUCTVERSION ).*/\1\"${VERSION}\"/" build/windows/nsis/wails_tools.nsh
+    sed -i.bak -E "s/(!define INFO_PRODUCTVERSION ).*/\1\"${version_core}\"/" build/windows/nsis/wails_tools.nsh
     rm -f build/config.yml.bak build/windows/info.json.bak build/linux/nfpm/nfpm.yaml.bak build/windows/nsis/wails_tools.nsh.bak
     # Info.plist has no XML prolog, so plist parsers reject it; stamp the
     # <string> following each version key with sed instead.
