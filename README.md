@@ -4,6 +4,8 @@
 
 # Anvil — Minecraft Server Manager
 
+[![Loopthread activity](https://loopthread.dev/api/badge.svg)](https://loopthread.dev/)
+
 A Prism Launcher-style manager for the **server** side of Minecraft. Create
 isolated server instances, install vanilla, Fabric, Quilt, Forge or NeoForge
 servers and Modrinth modpacks, and run them with Java runtimes Anvil downloads
@@ -18,10 +20,12 @@ There are two builds:
 - **Desktop** (`anvil-<version>-desktop-…`): the GUI and the CLI in one
   binary. Windows gets an NSIS installer (`anvil-<version>-windows-amd64-installer.exe`)
   as well as raw archives; Linux gets archives and `.deb`/`.rpm` packages;
-  macOS gets a `.dmg`/`.app` for Apple Silicon as well as archives.
+  macOS gets a `.dmg` and an app `.zip` for Apple Silicon as well as archives.
 - **Headless server** (`anvil-<version>-server-…`): the CLI and web UI with
   no GUI dependencies, for Windows, Linux and macOS on amd64 and arm64. A
-  bare `anvil` prints help instead of opening a window.
+  bare `anvil` prints help instead of opening a window. The archive's
+  binary is named `anvil-server`; put it on your PATH as `anvil` to use
+  the examples below.
 
 Desktop builds are available for Windows, Linux and macOS on amd64 and arm64
 (the Windows installer is amd64; the macOS `.dmg` is Apple Silicon).
