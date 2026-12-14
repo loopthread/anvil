@@ -10,6 +10,7 @@ import {
   refreshInstances,
   useInstanceStore,
 } from "../lib/store";
+import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { loadSettings, useSettings } from "../lib/settings";
 import { validateServerSettings } from "../lib/validate";
@@ -44,6 +45,19 @@ const installing = ref(false);
 const busy = reactive<Record<string, string>>({});
 
 const importSource = ref<"prism" | "server-pack" | null>(null);
+
+async function openPrismImport() {
+  if (importSource.value === "prism") return;
+  const r = await confirmAction({
+    title: "Experimental feature",
+    message:
+      "Prism instance import is very experimental and not fully reliable. Anvil infers the server version, loader and mods from the folder, and client-only mod detection can miss or misclassify mods. The imported server may therefore need manual fixes—or manual removal of client-only mods—before it starts. Your original Prism instance is left unchanged.",
+    confirmLabel: "Continue anyway",
+  });
+  if (!r.ok) return;
+  importSource.value = "prism";
+}
+
 function onImported() {
   importSource.value = null;
   refreshInstances(false);
@@ -385,11 +399,11 @@ async function doExport() {
         new instance and install the matching server.
       </p>
       <div class="row wrap">
-        <button class="btn sm" @click="importSource = 'prism'">
-          <Icon name="folder" :size="12" /> Prism instance…
-        </button>
         <button class="btn sm" @click="importSource = 'server-pack'">
           <Icon name="archive" :size="12" /> Server pack (.zip)…
+        </button>
+        <button class="btn sm" @click="openPrismImport">
+          <Icon name="folder" :size="12" /> Prism instance…
         </button>
       </div>
     </div>

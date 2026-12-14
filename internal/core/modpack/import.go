@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,7 +69,17 @@ func prismGameDir(dir string) string {
 			return p
 		}
 	}
+	// Some layouts keep the game files directly in the instance root.
+	if fi, err := os.Stat(filepath.Join(dir, "mods")); err == nil && fi.IsDir() {
+		return dir
+	}
 	return filepath.Join(dir, ".minecraft")
+}
+
+// isModJar reports whether name looks like a mod jar. Launchers accept
+// any case, so a ".JAR" must not slip past detection (and stripping).
+func isModJar(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".jar")
 }
 
 func prismInstanceName(dir string) string {
@@ -121,23 +132,26 @@ func (m *Manager) InspectPrism(dir string) (PrismInfo, error) {
 	return info, nil
 }
 
-// scanMods counts jars and names the ones that are client-only.
+// scanMods counts jars and names the ones that are client-only. Mods may
+// be organised into subfolders of the mods directory, which the loaders
+// still pick up, so the scan is recursive.
 func scanMods(dir string) (int, []string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return 0, nil
-	}
 	count := 0
 	var clientOnly []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jar") {
-			continue
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !isModJar(d.Name()) {
+			return nil
 		}
 		count++
-		if info, err := modmeta.Inspect(filepath.Join(dir, e.Name())); err == nil && info.ClientOnly() {
-			clientOnly = append(clientOnly, e.Name())
+		if info, err := modmeta.Inspect(path); err == nil && info.ClientOnly() {
+			rel, rerr := filepath.Rel(dir, path)
+			if rerr != nil {
+				rel = d.Name()
+			}
+			clientOnly = append(clientOnly, filepath.ToSlash(rel))
 		}
-	}
+		return nil
+	})
 	return count, clientOnly
 }
 
@@ -223,9 +237,13 @@ func (m *Manager) ImportPrism(ctx context.Context, dir, name string, port, memor
 	}, nil
 }
 
+// copyPrismMods copies every mod jar from the Prism mods directory,
+// recursing into subfolders (the loaders pick those up too) and
+// preserving the layout. Client-only mods are left out when
+// skipClientOnly is set; skipped names are reported relative to the
+// mods directory.
 func copyPrismMods(ctx context.Context, srcDir, destDir string, skipClientOnly bool, task *progress.Task) (int, []string, error) {
-	entries, err := os.ReadDir(srcDir)
-	if err != nil {
+	if _, err := os.Stat(srcDir); err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil, nil
 		}
@@ -233,27 +251,40 @@ func copyPrismMods(ctx context.Context, srcDir, destDir string, skipClientOnly b
 	}
 	copied := 0
 	var skipped []string
-	for _, e := range entries {
+	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
 		if err := ctx.Err(); err != nil {
-			return copied, skipped, err
+			return err
 		}
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jar") {
-			continue
+		if d.IsDir() || !isModJar(d.Name()) {
+			return nil
 		}
-		src := filepath.Join(srcDir, e.Name())
-		info, ierr := modmeta.Inspect(src)
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil {
+			return err
+		}
+		info, ierr := modmeta.Inspect(path)
 		if skipClientOnly && ierr == nil && info.ClientOnly() {
-			skipped = append(skipped, e.Name())
-			continue
+			skipped = append(skipped, filepath.ToSlash(rel))
+			return nil
 		}
-		dest := filepath.Join(destDir, e.Name())
+		dest := filepath.Join(destDir, rel)
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
 		if _, err := os.Stat(dest); err == nil {
-			dest = fsutil.UniquePath(destDir, e.Name())
+			dest = fsutil.UniquePath(filepath.Dir(dest), filepath.Base(dest))
 		}
-		if err := fsutil.CopyFile(src, dest); err != nil {
-			return copied, skipped, err
+		if err := fsutil.CopyFile(path, dest); err != nil {
+			return err
 		}
 		copied++
+		return nil
+	})
+	if err != nil {
+		return copied, skipped, err
 	}
 	return copied, skipped, nil
 }
