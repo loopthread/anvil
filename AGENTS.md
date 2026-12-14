@@ -48,7 +48,7 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
   signatures: `wails3 generate bindings -clean=true -ts -i`.
 - Local release builds: `scripts/release.sh stamp|frontend|server|desktop|linux-packages|checksums|smoke|all`
   (CI's `release.yml` calls the same script; see Releases).
-- Docs-only changes (root `*.md`, `docs/**`) skip CI/nightly code jobs
+- Docs-only changes (root `*.md`, `docs/**`) skip CI/unstable code jobs
   by design (`changes` gate) — skipped checks on a docs PR are expected.
   Nested Markdown (e.g. `icons/README.md`, `frontend/README.md`) counts
   as code.
@@ -168,7 +168,7 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
 - Merging the release PR only lands the bump; a stable release publishes
   only when a maintainer pushes the `vX.Y.Z` tag manually — agents never
   push release tags. Pushes to `main` that change code publish the
-  moving `unstable` prerelease (`nightly.yml`); stable releases are
+  moving `unstable` prerelease (`unstable.yml`); stable releases are
   published by the shared `publish.yml` workflow on tag push. Every
   release carries `manifest.json`, which the updater treats as
   authoritative for version, commit and asset checksums.
