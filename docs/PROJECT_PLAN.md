@@ -98,7 +98,7 @@ multi-process registry, config file browser and `server.properties` editor.
 - App self-update: implemented (`internal/core/update`). Checks GitHub
   Releases on GUI/web startup (24h-throttled, opt-out in Settings) and via
   `anvil update [--check] [--channel stable|unstable]`. The `unstable`
-  channel tracks the moving prerelease that `.github/workflows/nightly.yml`
+  channel tracks the moving prerelease that `.github/workflows/unstable.yml`
   rebuilds from every push to main that changes code (version
   `<base>-unstable.<date>.<sha>`, base from `.release-please-manifest.json`,
   commit stamped at build time). Raw binaries verify SHA256SUMS/the asset
@@ -117,7 +117,7 @@ multi-process registry, config file browser and `server.properties` editor.
   Artifacts are unsigned (no signing certificates configured); integrity
   rests on TLS to GitHub plus the per-release SHA256SUMS.txt the updater
   verifies. Pushes to main additionally publish the `unstable` prerelease
-  (`.github/workflows/nightly.yml`, raw archives only). Linux
+  (`.github/workflows/unstable.yml`, raw archives only). Linux
   AppImage/AUR packaging tasks exist but are not wired into the release
   workflow.
 - Docker image for headless server mode: `build/docker/Dockerfile.server`
