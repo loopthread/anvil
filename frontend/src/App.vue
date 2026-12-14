@@ -202,7 +202,7 @@ onUnmounted(() => {
         <button class="btn sm ghost" @click="dismissAppUpdate">Dismiss</button>
       </div>
 
-      <div class="view-scroll">
+      <div class="view-scroll" :class="{ 'flush-bottom': tab === 'settings' }">
         <DashboardView
           v-if="tab === 'dashboard'"
           @open-instance="openInstance"
@@ -398,6 +398,10 @@ onUnmounted(() => {
   min-height: 0;
   overflow: auto;
   padding: 0 1.5rem 1.5rem;
+}
+/* Settings owns its scrolling and keeps its actions flush with the bottom. */
+.view-scroll.flush-bottom {
+  padding-bottom: 0;
 }
 @media (max-width: 800px) {
   .shell {
