@@ -90,11 +90,11 @@ func TestZipRootPrefix(t *testing.T) {
 
 func TestGuessMCVersion(t *testing.T) {
 	cases := map[string]string{
-		">=1.20.1":     "1.20.1",
+		">=1.20.1":      "1.20.1",
 		"[1.20.1,1.21)": "1.20.1",
-		"1.20.x":       "1.20",
-		"":             "",
-		"any":          "",
+		"1.20.x":        "1.20",
+		"":              "",
+		"any":           "",
 	}
 	for in, want := range cases {
 		if got := guessMCVersion(in); got != want {
@@ -120,13 +120,13 @@ func TestIncludeServerPackEntry(t *testing.T) {
 
 func TestExtractServerPack(t *testing.T) {
 	zipPath := makeZip(t, map[string]string{
-		"Pack/mods/a.jar":          "a",
-		"Pack/mods/b.jar":          "b",
-		"Pack/config/foo.toml":     "c",
-		"Pack/libraries/lib.jar":   "lib",
-		"Pack/manifest.json":      "{}",
-		"Pack/server.properties":  "level-name=world\n",
-		"Pack/eula.txt":           "eula=false\n",
+		"Pack/mods/a.jar":        "a",
+		"Pack/mods/b.jar":        "b",
+		"Pack/config/foo.toml":   "c",
+		"Pack/libraries/lib.jar": "lib",
+		"Pack/manifest.json":     "{}",
+		"Pack/server.properties": "level-name=world\n",
+		"Pack/eula.txt":          "eula=false\n",
 	})
 	dest := t.TempDir()
 	mods, err := extractServerPack(context.Background(), zipPath, dest, nil)
@@ -208,11 +208,11 @@ func TestInspectServerPackNeoForgeManifest(t *testing.T) {
 
 func TestInspectServerPackLoaderFromLibraries(t *testing.T) {
 	cases := []struct {
-		name         string
-		entry        string
-		wantLoader   instance.LoaderKind
-		wantVersion  string
-		wantMC       string
+		name        string
+		entry       string
+		wantLoader  instance.LoaderKind
+		wantVersion string
+		wantMC      string
 	}{
 		{
 			name:        "forge",
@@ -382,5 +382,45 @@ func TestCopyPrismModsSkipsClientOnly(t *testing.T) {
 	}
 	if copied != 2 || len(skipped) != 0 {
 		t.Fatalf("copied=%d skipped=%v", copied, skipped)
+	}
+}
+
+func TestCopyPrismModsRecursiveAndUppercase(t *testing.T) {
+	src := t.TempDir()
+	dest := t.TempDir()
+	makeJar(t, filepath.Join(src, "both.jar"), `{"id":"b","environment":"*"}`)
+	makeJar(t, filepath.Join(src, "sub", "client.JAR"), `{"id":"c","environment":"client"}`)
+	makeJar(t, filepath.Join(src, "sub", "nested.jar"), `{"id":"n","environment":"*"}`)
+
+	count, clientOnly := scanMods(src)
+	if count != 3 {
+		t.Fatalf("scanMods count = %d, want 3 (recursive, case-insensitive)", count)
+	}
+	if len(clientOnly) != 1 || clientOnly[0] != "sub/client.JAR" {
+		t.Fatalf("clientOnly = %v, want [sub/client.JAR]", clientOnly)
+	}
+
+	copied, skipped, err := copyPrismMods(context.Background(), src, dest, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied != 2 || len(skipped) != 1 || skipped[0] != "sub/client.JAR" {
+		t.Fatalf("copied=%d skipped=%v", copied, skipped)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "sub", "nested.jar")); err != nil {
+		t.Fatalf("nested server mod not copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "sub", "client.JAR")); !os.IsNotExist(err) {
+		t.Fatal("client-only mod in a subfolder should not be copied")
+	}
+}
+
+func TestPrismGameDirRootFallback(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "mods"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := prismGameDir(dir); got != dir {
+		t.Fatalf("prismGameDir = %q, want instance root %q", got, dir)
 	}
 }
