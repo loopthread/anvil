@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/loopthread/anvil/compare/v0.1.0...v0.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* polish web UI and Prism import reliability ([#33](https://github.com/loopthread/anvil/issues/33)) ([0fe22d5](https://github.com/loopthread/anvil/commit/0fe22d58e812f0cce1d27036b34884b5c4f3bab1))
+* **release:** stamp numeric Windows installer version ([#26](https://github.com/loopthread/anvil/issues/26)) ([fa0c724](https://github.com/loopthread/anvil/commit/fa0c724f40740cb6148a73a8910392a707cb1666))
+
 ## 0.1.0 (2026-12-11)
 
 
