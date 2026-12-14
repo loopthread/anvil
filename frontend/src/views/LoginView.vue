@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import BrandMark from "../components/BrandMark.vue";
 import { login } from "../lib/web";
 
 const token = ref("");
@@ -26,7 +27,7 @@ async function submit() {
   <div class="login-page">
     <form class="login-card" @submit.prevent="submit">
       <div class="brand">
-        <img src="/anvil.svg" alt="" width="44" height="44" />
+        <BrandMark :size="44" />
         <div>
           <h1>Anvil</h1>
           <p>Minecraft server manager</p>
