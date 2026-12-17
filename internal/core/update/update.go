@@ -6,10 +6,10 @@
 // every push to main. Releases carry manifest.json; the updater takes the
 // version, commit and asset checksums from it and only falls back to tags and
 // SHA256SUMS.txt for releases that predate the manifest. Installs are hybrid:
-// raw binaries replace themselves after SHA256 verification, while packaged installs (.deb/.rpm, the Windows
-// NSIS installer, a macOS .app bundle, Docker) only report that an update is
-// available, because replacing the file would fight the package manager or
-// container image.
+// raw binaries replace themselves after SHA256 verification, while packaged
+// installs (the Windows NSIS installer, a macOS .dmg/.app bundle, a Linux
+// AppImage, Docker) only report that an update is available, because replacing
+// the file would fight the package manager or container image.
 package update
 
 import (
@@ -109,6 +109,7 @@ type Manager struct {
 
 	exeFn         func() (string, error)
 	packagedProbe func(exe string) string // "" when not packaged
+	appImageProbe func(exe string) bool
 	dockerProbe   func() bool
 	checkMu       sync.Mutex
 	applyMu       sync.Mutex
@@ -128,6 +129,7 @@ func NewManager(paths config.Paths, prog *progress.Manager, version, commit stri
 		goarch:         runtime.GOARCH,
 		exeFn:          func() (string, error) { return os.Executable() },
 		packagedProbe:  defaultPackagedProbe,
+		appImageProbe:  defaultAppImageProbe,
 		dockerProbe:    inDocker,
 	}
 }
@@ -255,8 +257,13 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 	st := m.baseStatus(channel)
 	if !force {
 		if e, ok := m.loadCache(); ok && e.Channel == channel && time.Since(e.CheckedAt) < CheckTTL {
-			m.applyEntry(&st, e)
-			return st, nil
+			// Asset names are part of the release contract; ignore cached
+			// selections that no longer match this build's expected asset
+			// (for example after upgrading from the old desktop layout).
+			if expected := m.assetNameFor(channel, e.LatestVersion); expected != "" && expected == e.AssetName {
+				m.applyEntry(&st, e)
+				return st, nil
+			}
 		}
 	}
 
@@ -270,7 +277,10 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 	st.PublishedAt = rel.PublishedAt
 	st.Available = updateAvailable(channel, st.CurrentVersion, st.CurrentCommit, rel.Version, rel.Commit)
 
-	assetName := AssetName(m.kind(), m.goos, m.goarch, rel.Version)
+	assetName := m.assetNameFor(channel, rel.Version)
+	if assetName == "" {
+		return st, fmt.Errorf("release %s has no %s asset for %s/%s", rel.Version, m.kind(), m.goos, m.goarch)
+	}
 	var asset *ghAsset
 	var sums *ghAsset
 	for i := range rel.Assets {
@@ -282,7 +292,7 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 		}
 	}
 	if asset == nil {
-		return st, fmt.Errorf("release %s has no asset for %s %s/%s", rel.Version, m.kind(), m.goos, m.goarch)
+		return st, fmt.Errorf("release %s has no asset %s for %s %s/%s", rel.Version, assetName, m.kind(), m.goos, m.goarch)
 	}
 	st.AssetName = asset.Name
 	st.AssetURL = asset.BrowserDownloadURL
@@ -293,7 +303,11 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 		if st.SHA256 == "" {
 			return st, fmt.Errorf("release manifest has no checksum for %s", asset.Name)
 		}
-		if size := rel.Manifest.assetSize(asset.Name); size > 0 && asset.Size > 0 && size != asset.Size {
+		size := rel.Manifest.assetSize(asset.Name)
+		if size <= 0 {
+			return st, fmt.Errorf("release manifest has no size for %s", asset.Name)
+		}
+		if asset.Size > 0 && size != asset.Size {
 			return st, fmt.Errorf("release manifest size %d does not match asset size %d for %s", size, asset.Size, asset.Name)
 		}
 	} else {
@@ -313,6 +327,7 @@ func (m *Manager) Check(ctx context.Context, channel string, force bool) (Status
 		st.Method = "manual"
 		st.Reason = "release carries no SHA256 checksum for the asset; refusing to self-install an unverified download"
 	}
+	m.applyAssetInstallMethod(&st, channel, asset.Name)
 
 	e := cacheEntry{
 		CheckedAt:     time.Now().UTC(),
@@ -345,6 +360,54 @@ func (m *Manager) applyEntry(st *Status, e cacheEntry) {
 		st.Method = "manual"
 		st.Reason = "release carries no SHA256 checksum for the asset; refusing to self-install an unverified download"
 	}
+	m.applyAssetInstallMethod(st, e.Channel, e.AssetName)
+}
+
+// applyAssetInstallMethod clears self-install for packaged desktop assets
+// (stable Windows installer, macOS .dmg and Linux AppImage), even when the
+// executable path is writable and the generic package probes did not catch it.
+func (m *Manager) applyAssetInstallMethod(st *Status, channel, assetName string) {
+	if assetName == "" || selfInstallableAsset(channel, m.kind(), assetName) {
+		return
+	}
+	if st.SelfInstall {
+		st.SelfInstall = false
+		st.Method = "package"
+		st.Reason = packagedAssetReason(m.goos, assetName)
+	}
+}
+
+func selfInstallableAsset(channel, kind, assetName string) bool {
+	if kind != KindDesktop || NormalizeChannel(channel) != ChannelStable {
+		return true
+	}
+	return strings.HasSuffix(assetName, ".tar.gz")
+}
+
+func packagedAssetReason(goos, assetName string) string {
+	switch {
+	case strings.HasSuffix(assetName, ".AppImage"):
+		return "this desktop build ships as an AppImage; download the new AppImage from the release page"
+	case goos == "windows" || strings.Contains(assetName, "-windows-"):
+		return "the desktop build ships as a Windows installer; download and run the installer from the release page"
+	case goos == "darwin" || strings.Contains(assetName, "-macos-"):
+		return "the desktop build ships as a macOS disk image; download and open the .dmg from the release page"
+	default:
+		return "this desktop build is packaged; download the new installer from the release page"
+	}
+}
+
+// assetNameFor selects the exact release asset for the running build and
+// channel. Linux stable desktop builds pick the AppImage asset when running
+// from an AppImage and the runnable .tar.gz archive otherwise.
+func (m *Manager) assetNameFor(channel, version string) string {
+	appImage := false
+	if m.appImageProbe != nil {
+		if exe, err := m.exeFn(); err == nil && exe != "" {
+			appImage = m.appImageProbe(exe)
+		}
+	}
+	return assetName(channel, m.kind(), m.goos, m.goarch, version, appImage)
 }
 
 // updateAvailable decides whether latest beats current on a channel. Stable
@@ -441,10 +504,46 @@ func (m *Manager) downloadDir() string {
 	return dir
 }
 
-// AssetName is the release asset for a build kind and platform, matching
-// scripts/release.sh: anvil-<version>-<kind>-<os>-<arch>.<ext>.
-func AssetName(kind, goos, goarch, version string) string {
+// AssetName is the release asset for a build kind and platform on channel.
+//
+// Stable desktop assets use the exact release-contract §8 names. For Linux
+// desktop builds AssetName returns the runnable .tar.gz archive; the
+// AppImage asset name is selected internally when running from an AppImage.
+// Server builds and the unstable channel keep the raw archive names
+// scripts/release.sh produces for them.
+func AssetName(channel, kind, goos, goarch, version string) string {
+	return assetName(channel, kind, goos, goarch, version, false)
+}
+
+func assetName(channel, kind, goos, goarch, version string, appImage bool) string {
 	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if kind == KindDesktop && NormalizeChannel(channel) == ChannelStable {
+		switch goos {
+		case "windows":
+			if goarch == "amd64" {
+				return fmt.Sprintf("anvil-%s-windows-amd64.exe", version)
+			}
+		case "darwin":
+			if goarch == "arm64" {
+				return fmt.Sprintf("anvil-%s-macos-arm64.dmg", version)
+			}
+		case "linux":
+			arch := ""
+			switch goarch {
+			case "amd64":
+				arch = "x86_64"
+			case "arm64":
+				arch = "arm64"
+			}
+			if arch != "" {
+				if appImage {
+					return fmt.Sprintf("anvil-%s-linux-%s.AppImage", version, arch)
+				}
+				return fmt.Sprintf("anvil-%s-linux-%s.tar.gz", version, arch)
+			}
+		}
+		return ""
+	}
 	ext := ".tar.gz"
 	if goos == "windows" {
 		ext = ".zip"

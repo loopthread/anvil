@@ -18,9 +18,9 @@ var UpdateCmd = &cobra.Command{
 
 The channel follows the update_channel setting (stable or unstable); use
 --channel to override for one run. Raw binaries are replaced in place after
-checksum verification. Packaged installs (.deb/.rpm, the Windows installer,
-a macOS .app, Docker) are only reported, with a link to the release.
-Restart Anvil afterwards to run the new binary.
+checksum verification. Packaged installs (the Windows installer, a macOS
+.dmg/.app, a Linux AppImage, Docker) are only reported, with a link to the
+release. Restart Anvil afterwards to run the new binary.
 
 With --check, only report whether an update is available.`,
 	RunE: runUpdate,

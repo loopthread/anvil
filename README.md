@@ -17,18 +17,23 @@ Download the latest release from
 [GitHub Releases](https://github.com/loopthread/anvil/releases/latest).
 There are two builds:
 
-- **Desktop** (`anvil-<version>-desktop-…`): the GUI and the CLI in one
-  binary. Windows gets an NSIS installer (`anvil-<version>-windows-amd64-installer.exe`)
-  as well as raw archives; Linux gets archives and `.deb`/`.rpm` packages;
-  macOS gets a `.dmg` and an app `.zip` for Apple Silicon as well as archives.
+- **Desktop** (the GUI and the CLI in one binary):
+  - Windows (x86_64): `anvil-<version>-windows-amd64.exe`, an NSIS installer
+  - macOS (Apple Silicon): `anvil-<version>-macos-arm64.dmg`
+  - Linux (x86_64): `anvil-<version>-linux-x86_64.AppImage` or
+    `anvil-<version>-linux-x86_64.tar.gz`
+  - Linux (arm64): `anvil-<version>-linux-arm64.AppImage` or
+    `anvil-<version>-linux-arm64.tar.gz`
+
+  The `.tar.gz` archive contains the runnable `anvil` binary.
 - **Headless server** (`anvil-<version>-server-…`): the CLI and web UI with
   no GUI dependencies, for Windows, Linux and macOS on amd64 and arm64. A
   bare `anvil` prints help instead of opening a window. The archive's
   binary is named `anvil-server`; put it on your PATH as `anvil` to use
   the examples below.
 
-Desktop builds are available for Windows, Linux and macOS on amd64 and arm64
-(the Windows installer is amd64; the macOS `.dmg` is Apple Silicon).
+Stable desktop releases cover Windows x86_64, macOS arm64 and Linux
+x86_64 and arm64.
 
 Requirements and notes:
 
@@ -36,8 +41,9 @@ Requirements and notes:
   version needs, so creating your first instance needs an internet
   connection (it also downloads the server jar and loader installers, and
   Modrinth features need it whenever you use them).
-- **Linux desktop** needs the GTK 4 and WebKitGTK 6.0 runtime libraries;
-  the `.deb`/`.rpm` packages declare them as dependencies.
+- **Linux desktop** needs the GTK 4 and WebKitGTK 6.0 runtime libraries
+  (the AppImage bundles what it needs; the `.tar.gz` binary uses the system
+  libraries).
 - **Windows:** the installer includes the WebView2 bootstrapper.
 - Downloads are **unsigned** (the macOS app is ad-hoc signed). Every
   release carries `SHA256SUMS.txt` and a `manifest.json` with asset
@@ -56,8 +62,10 @@ The login token is printed in the container logs on startup (see
 [Web UI](#web-ui)), and your data persists in the `anvil-data` volume. The
 CLI works the same way: `docker run --rm -v anvil-data:/data ghcr.io/loopthread/anvil:latest instance list`.
 
-Raw-binary installs can update themselves with `anvil update`; packaged
-and Docker installs are notified and linked to the release instead.
+Raw-binary installs (the headless server and Linux `.tar.gz` desktop build)
+can update themselves with `anvil update`; packaged installs (the Windows
+installer, macOS `.dmg` and Linux AppImage) and Docker installs are notified
+and linked to the release instead.
 
 ## Quick start
 
@@ -120,7 +128,8 @@ and Anvil records when you accepted.
   opt out in Settings). The stable channel follows tagged releases; the
   opt-in unstable channel tracks new builds from `main` pushes that change
   code. Raw binaries install in place after checksum verification, and the
-  desktop app offers to restart into the new version.
+  desktop app offers to restart into the new version; installer, `.dmg`,
+  AppImage and Docker installs link to the release instead.
 
 ## GUI
 
