@@ -46,8 +46,10 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
   `distroless/static`).
 - Regenerate Wails bindings from the repo root after changing service
   signatures: `wails3 generate bindings -clean=true -ts -i`.
-- Local release builds: `scripts/release.sh stamp|frontend|server|desktop|linux-packages|checksums|smoke|all`
-  (CI's `release.yml` calls the same script; see Releases).
+- Local release builds: `scripts/release.sh stamp|frontend|server|desktop|desktop-linux|checksums|verify|smoke|all`
+  (`desktop` builds the unstable raw desktop archives; `desktop-linux` builds
+  the stable Linux `.tar.gz` + AppImage pair; CI's `release.yml` and
+  `unstable.yml` call the same script; see Releases).
 - Docs-only changes (root `*.md`, `docs/**`) skip CI/unstable code jobs
   by design (`changes` gate) — skipped checks on a docs PR are expected.
   Nested Markdown (e.g. `icons/README.md`, `frontend/README.md`) counts
@@ -91,10 +93,14 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
   web-only in the latter two). Shared instance state lives in
   `frontend/src/lib/store.ts` — reuse it, don't duplicate.
 - `internal/core/update`: `stable` follows tags; opt-in `unstable`
-  follows the moving prerelease rebuilt from `main`. Raw binaries
-  self-replace after SHA256 verification against `manifest.json`;
-  packaged (.deb/.rpm, NSIS, .app) and Docker installs notify only. CLI
-  is `anvil update`; GUI is `UpdateService` (in `gui_run.go` and
+  follows the moving prerelease rebuilt from `main`. Stable desktop assets
+  use the exact release-contract §8 names (`anvil-<version>-windows-amd64.exe`,
+  `-macos-arm64.dmg`, `-linux-{x86_64,arm64}.{AppImage,tar.gz}`); unstable
+  desktop builds keep the raw `-desktop-<os>-<arch>` archives. Raw binaries
+  (server, stable Linux desktop `.tar.gz`, unstable archives) self-replace
+  after SHA256 verification against `manifest.json`; packaged Linux AppImage,
+  Windows installer, macOS `.dmg` and Docker installs notify only. CLI is
+  `anvil update`; GUI is `UpdateService` (in `gui_run.go` and
   `internal/web/server.go`); settings live in GUI Settings.
 
 ## Data and persistence
@@ -172,11 +178,22 @@ Anvil is a Minecraft server manager: Go core + Wails v3 GUI + Cobra CLI.
   published by the shared `publish.yml` workflow on tag push. Every
   release carries `manifest.json`, which the updater treats as
   authoritative for version, commit and asset checksums.
+- Stable desktop releases publish exactly the release-contract §8 matrix:
+  Windows x86_64 NSIS installer `anvil-<version>-windows-amd64.exe`,
+  macOS arm64 `anvil-<version>-macos-arm64.dmg`, and Linux
+  `anvil-<version>-linux-{x86_64,arm64}.AppImage` + `.tar.gz` (the `.tar.gz`
+  contains `anvil`). No raw Windows/macOS archives, `.deb`/`.rpm` packages,
+  or other desktop architectures are published. Server binaries keep
+  `anvil-<version>-server-<os>-<arch>`; unstable publishes raw
+  `anvil-<version>-desktop-<os>-<arch>` archives only.
 - Release builds go through `scripts/release.sh` (see Commands). The
   source commit is stamped via `-X …/internal/cli.Commit` everywhere
   (script, Dockerfiles, `build/*/Taskfile.yml` BUILD_FLAGS). Linux/arm64
-  desktop needs an arm64 Docker host — or `ALLOW_CROSS_EMULATION=1` with
-  binfmt/QEMU (see the `desktop-linux-arm64` job in `release.yml`).
+  desktop needs a native arm64 host — or `ALLOW_CROSS_EMULATION=1` with
+  binfmt/QEMU for the unstable raw archives (see `desktop-linux-arm64` in
+  `release.yml`, which builds the stable AppImage + `.tar.gz` on
+  `ubuntu-24.04-arm`). The checksums job runs `scripts/release.sh verify`
+  to enforce the exact stable asset matrix before publishing.
 
 ## Quirks
 

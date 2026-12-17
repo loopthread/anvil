@@ -24,6 +24,9 @@ func (m *Manager) installMethod(exe string) (self bool, method, reason string) {
 	if m.dockerProbe != nil && m.dockerProbe() {
 		return false, "docker", "running in a Docker container; pull the new image ghcr.io/loopthread/anvil instead"
 	}
+	if m.appImageProbe != nil && m.appImageProbe(exe) {
+		return false, "package", "running from an AppImage; download the new AppImage from the release page"
+	}
 	if m.packagedProbe != nil {
 		if how := m.packagedProbe(exe); how != "" {
 			return false, "package", "installed via " + how + "; update it with that tool"
@@ -44,6 +47,27 @@ func (m *Manager) installMethod(exe string) (self bool, method, reason string) {
 func inDocker() bool {
 	_, err := os.Stat("/.dockerenv")
 	return err == nil
+}
+
+// defaultAppImageProbe reports whether exe is running from an AppImage. The
+// AppImage runtime sets APPIMAGE and APPDIR and runs the executable under
+// APPDIR; requiring exe to be inside APPDIR avoids false positives from an
+// inherited APPIMAGE/APPDIR environment (see Wails' updater appImageOr).
+func defaultAppImageProbe(exe string) bool {
+	abs, err := filepath.Abs(exe)
+	if err != nil {
+		abs = exe
+	}
+	img := strings.TrimSpace(os.Getenv("APPIMAGE"))
+	mount := strings.TrimSpace(os.Getenv("APPDIR"))
+	if img != "" && mount != "" {
+		prefix := filepath.Clean(mount) + string(filepath.Separator)
+		if strings.HasPrefix(abs, prefix) {
+			return true
+		}
+	}
+	// Fallback for runtimes/mount paths that expose only the mount layout.
+	return strings.Contains(abs, string(filepath.Separator)+".mount_")
 }
 
 // defaultPackagedProbe recognises the packaged installs Anvil ships: an .app

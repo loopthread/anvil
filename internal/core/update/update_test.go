@@ -19,11 +19,46 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/loopthread/anvil/internal/core/config"
 	"github.com/loopthread/anvil/internal/core/events"
 	"github.com/loopthread/anvil/internal/core/progress"
 )
+
+func TestAssetName(t *testing.T) {
+	cases := []struct {
+		channel, kind, goos, goarch, version, want string
+	}{
+		{ChannelStable, KindDesktop, "windows", "amd64", "0.2.0", "anvil-0.2.0-windows-amd64.exe"},
+		{ChannelStable, KindDesktop, "darwin", "arm64", "0.2.0", "anvil-0.2.0-macos-arm64.dmg"},
+		{ChannelStable, KindDesktop, "linux", "amd64", "0.2.0", "anvil-0.2.0-linux-x86_64.tar.gz"},
+		{ChannelStable, KindDesktop, "linux", "arm64", "0.2.0", "anvil-0.2.0-linux-arm64.tar.gz"},
+		{ChannelStable, KindDesktop, "darwin", "amd64", "0.2.0", ""},
+		{ChannelStable, KindDesktop, "windows", "arm64", "0.2.0", ""},
+		{ChannelStable, KindDesktop, "linux", "386", "0.2.0", ""},
+		{ChannelUnstable, KindDesktop, "linux", "amd64", "0.2.0-unstable.20261209.abc1234", "anvil-0.2.0-unstable.20261209.abc1234-desktop-linux-amd64.tar.gz"},
+		{ChannelUnstable, KindDesktop, "windows", "arm64", "0.2.0-unstable.20261209.abc1234", "anvil-0.2.0-unstable.20261209.abc1234-desktop-windows-arm64.zip"},
+		{ChannelStable, KindServer, "linux", "amd64", "0.2.0", "anvil-0.2.0-server-linux-amd64.tar.gz"},
+		{ChannelStable, KindServer, "windows", "arm64", "0.2.0", "anvil-0.2.0-server-windows-arm64.zip"},
+		{ChannelUnstable, KindServer, "darwin", "arm64", "0.2.0-unstable.20261209.abc1234", "anvil-0.2.0-unstable.20261209.abc1234-server-darwin-arm64.tar.gz"},
+	}
+	for _, c := range cases {
+		if got := AssetName(c.channel, c.kind, c.goos, c.goarch, c.version); got != c.want {
+			t.Errorf("AssetName(%q, %q, %q, %q, %q) = %q, want %q", c.channel, c.kind, c.goos, c.goarch, c.version, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		goarch, want string
+	}{
+		{"amd64", "anvil-0.2.0-linux-x86_64.AppImage"},
+		{"arm64", "anvil-0.2.0-linux-arm64.AppImage"},
+	} {
+		if got := assetName(ChannelStable, KindDesktop, "linux", c.goarch, "0.2.0", true); got != c.want {
+			t.Errorf("Linux desktop AppImage for %s = %q, want %q", c.goarch, got, c.want)
+		}
+	}
+}
 
 func TestCompareSemver(t *testing.T) {
 	cases := []struct {
@@ -220,6 +255,7 @@ func testManager(t *testing.T, version, commit, exe string) *Manager {
 	m.Kind = KindDesktop // pin it: the build-tag default flips under -tags server
 	m.dockerProbe = func() bool { return false }
 	m.packagedProbe = func(string) string { return "" }
+	m.appImageProbe = func(string) bool { return false }
 	if exe != "" {
 		m.exeFn = func() (string, error) { return exe, nil }
 	}
@@ -261,9 +297,10 @@ func makeArchive(t *testing.T, goos, binName string, content []byte) []byte {
 }
 
 func TestCheckStable(t *testing.T) {
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
-	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))})
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0")
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, "linux", BinaryName(KindDesktop, "linux"), []byte("new-binary"))})
 	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.goos, m.goarch = "linux", "amd64"
 	m.apiBase = f.srv.URL
 
 	st, err := m.Check(context.Background(), ChannelStable, false)
@@ -299,7 +336,7 @@ func TestCheckStable(t *testing.T) {
 }
 
 func TestCheckUnstable(t *testing.T) {
-	asset := AssetName(KindServer, runtime.GOOS, runtime.GOARCH, "0.0.0-unstable.20261209.abc1234")
+	asset := AssetName(ChannelUnstable, KindServer, runtime.GOOS, runtime.GOARCH, "0.0.0-unstable.20261209.abc1234")
 	f := newFakeGitHub(t, &fakeGitHub{
 		unstable: true, assetName: asset,
 		assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindServer, runtime.GOOS), []byte("x")),
@@ -324,8 +361,8 @@ func TestCheckUnstable(t *testing.T) {
 }
 
 func TestCheckPrefersManifest(t *testing.T) {
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.3.0")
-	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.3.0")
+	body := makeArchive(t, "linux", BinaryName(KindDesktop, "linux"), []byte("new-binary"))
 	manifestSHA := strings.Repeat("a", 64)
 	f := newFakeGitHub(t, &fakeGitHub{
 		assetName:       asset,
@@ -334,6 +371,7 @@ func TestCheckPrefersManifest(t *testing.T) {
 		manifestSHA:     manifestSHA,
 	})
 	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.goos, m.goarch = "linux", "amd64"
 	m.apiBase = f.srv.URL
 
 	st, err := m.Check(context.Background(), ChannelStable, false)
@@ -370,12 +408,13 @@ func TestApplySelfInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	newBin := []byte("new-binary-content")
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
-	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), newBin)
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0")
+	body := makeArchive(t, "linux", BinaryName(KindDesktop, "linux"), newBin)
 	sum := sha256.Sum256(body)
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(sum[:])})
 
 	m := testManager(t, "0.1.0", "", exe)
+	m.goos, m.goarch = "linux", "amd64"
 	m.apiBase = f.srv.URL
 
 	st, err := m.Apply(context.Background(), ChannelStable)
@@ -403,10 +442,11 @@ func TestApplyRefusesPackaged(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
-	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new"))})
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0")
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: makeArchive(t, "linux", BinaryName(KindDesktop, "linux"), []byte("new"))})
 
 	m := testManager(t, "0.1.0", "", exe)
+	m.goos, m.goarch = "linux", "amd64"
 	m.apiBase = f.srv.URL
 	m.packagedProbe = func(string) string { return "an OS package (.deb/.rpm)" }
 
@@ -423,6 +463,128 @@ func TestApplyRefusesPackaged(t *testing.T) {
 	}
 }
 
+func TestCheckStableDesktopPackagedTargets(t *testing.T) {
+	cases := []struct {
+		goos, goarch, asset, reasonPart string
+	}{
+		{"windows", "amd64", "anvil-0.2.0-windows-amd64.exe", "Windows installer"},
+		{"darwin", "arm64", "anvil-0.2.0-macos-arm64.dmg", "macOS disk image"},
+	}
+	for _, c := range cases {
+		t.Run(c.goos, func(t *testing.T) {
+			f := newFakeGitHub(t, &fakeGitHub{assetName: c.asset, assetBody: []byte("installer-bytes")})
+			exe := filepath.Join(t.TempDir(), "anvil")
+			if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			m := testManager(t, "0.1.0", "", exe)
+			m.goos, m.goarch = c.goos, c.goarch
+			m.apiBase = f.srv.URL
+			st, err := m.Check(context.Background(), ChannelStable, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.AssetName != c.asset {
+				t.Errorf("AssetName = %q, want %q", st.AssetName, c.asset)
+			}
+			if st.SelfInstall || st.Method != "package" || !strings.Contains(st.Reason, c.reasonPart) {
+				t.Errorf("status = %+v, want packaged reason containing %q", st, c.reasonPart)
+			}
+			// A cached snapshot must not turn the packaged asset back into a self-install.
+			st2, err := m.Check(context.Background(), ChannelStable, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st2.SelfInstall {
+				t.Errorf("cached status lost packaged install method: %+v", st2)
+			}
+			if _, err := m.Apply(context.Background(), ChannelStable); !errors.Is(err, ErrNotSelfInstall) {
+				t.Fatalf("Apply err = %v, want ErrNotSelfInstall", err)
+			}
+			got, _ := os.ReadFile(exe)
+			if string(got) != "old-binary" {
+				t.Errorf("packaged binary was touched: %q", got)
+			}
+		})
+	}
+}
+
+func TestCheckStableLinuxAppImage(t *testing.T) {
+	asset := assetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0", true)
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: []byte("appimage-bytes")})
+	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.goos, m.goarch = "linux", "amd64"
+	m.appImageProbe = func(string) bool { return true }
+	m.apiBase = f.srv.URL
+
+	st, err := m.Check(context.Background(), ChannelStable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.AssetName != "anvil-0.2.0-linux-x86_64.AppImage" {
+		t.Errorf("AssetName = %q", st.AssetName)
+	}
+	if st.SelfInstall || st.Method != "package" || !strings.Contains(st.Reason, "AppImage") {
+		t.Errorf("status = %+v, want packaged AppImage", st)
+	}
+}
+
+func TestCheckStableDesktopRequiresContractAsset(t *testing.T) {
+	// The old raw archive naming must not satisfy a stable desktop check.
+	f := newFakeGitHub(t, &fakeGitHub{assetName: "anvil-0.2.0-desktop-linux-amd64.tar.gz", assetBody: []byte("old")})
+	m := testManager(t, "0.1.0", "", filepath.Join(t.TempDir(), "anvil"))
+	m.goos, m.goarch = "linux", "amd64"
+	m.apiBase = f.srv.URL
+	if _, err := m.Check(context.Background(), ChannelStable, false); err == nil || !strings.Contains(err.Error(), "has no asset anvil-0.2.0-linux-x86_64.tar.gz") {
+		t.Fatalf("err = %v, want missing contract asset error", err)
+	}
+}
+
+func TestCheckIgnoresStaleCacheAssetName(t *testing.T) {
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0")
+	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: []byte("x")})
+	exe := filepath.Join(t.TempDir(), "anvil")
+	m := testManager(t, "0.1.0", "", exe)
+	m.goos, m.goarch = "linux", "amd64"
+	m.apiBase = f.srv.URL
+	// Seed a valid-looking cache entry from the old desktop archive layout.
+	m.saveCache(cacheEntry{
+		CheckedAt:     time.Now().UTC(),
+		Channel:       ChannelStable,
+		LatestVersion: "0.2.0",
+		AssetName:     "anvil-0.2.0-desktop-linux-amd64.tar.gz",
+	})
+	st, err := m.Check(context.Background(), ChannelStable, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.hits.Load() != 1 {
+		t.Errorf("stale cache was reused (hits=%d)", f.hits.Load())
+	}
+	if st.AssetName != asset {
+		t.Errorf("AssetName = %q, want %q", st.AssetName, asset)
+	}
+}
+
+func TestDefaultAppImageProbe(t *testing.T) {
+	t.Setenv("APPIMAGE", "")
+	t.Setenv("APPDIR", "")
+	if defaultAppImageProbe("/opt/anvil/anvil") {
+		t.Error("normal binary path reported as AppImage")
+	}
+	if !defaultAppImageProbe("/tmp/.mount_anvilabc/usr/bin/anvil") {
+		t.Error("AppImage mount path not detected")
+	}
+	t.Setenv("APPIMAGE", "/home/user/Anvil.AppImage")
+	t.Setenv("APPDIR", "/tmp/appimage_extracted_anvil")
+	if defaultAppImageProbe("/opt/anvil/anvil") {
+		t.Error("inherited APPIMAGE environment outside APPDIR should not count as an AppImage")
+	}
+	if !defaultAppImageProbe("/tmp/appimage_extracted_anvil/usr/bin/anvil") {
+		t.Error("APPIMAGE/APPDIR environment not detected")
+	}
+}
+
 func TestApplyChecksumMismatch(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("windows swap path is compile-checked only")
@@ -432,12 +594,13 @@ func TestApplyChecksumMismatch(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	asset := AssetName(KindDesktop, runtime.GOOS, runtime.GOARCH, "0.2.0")
-	body := makeArchive(t, runtime.GOOS, BinaryName(KindDesktop, runtime.GOOS), []byte("new-binary"))
+	asset := AssetName(ChannelStable, KindDesktop, "linux", "amd64", "0.2.0")
+	body := makeArchive(t, "linux", BinaryName(KindDesktop, "linux"), []byte("new-binary"))
 	bad := sha256.Sum256([]byte("something else"))
 	f := newFakeGitHub(t, &fakeGitHub{assetName: asset, assetBody: body, digest: "sha256:" + hex.EncodeToString(bad[:])})
 
 	m := testManager(t, "0.1.0", "", exe)
+	m.goos, m.goarch = "linux", "amd64"
 	m.apiBase = f.srv.URL
 
 	if _, err := m.Apply(context.Background(), ChannelStable); err == nil {

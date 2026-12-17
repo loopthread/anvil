@@ -3,22 +3,29 @@
 # Triggered by pushing a version tag (v0.2.0). A workflow_dispatch run with
 # a `version` input builds everything but publishes nothing (dry run).
 #
-# Jobs:
-#   server          Headless server+web binaries for all OS/arch (CGO=0)
-#                   plus a smoke test of the host binary.
-#   desktop-cross   Desktop binaries for all OS/arch cross-compiled in the
-#                   wails-cross Docker image (build/docker/Dockerfile.cross)
-#                   on a single Linux runner.
-#   linux-packages  .deb/.rpm from the cross-built Linux binaries (nfpm).
-#   desktop-windows NSIS installer from a native Windows build (task package).
-#   desktop-darwin  .app (ad-hoc signed) + .dmg from a native macOS build.
-#   docker          Multi-arch server image to GHCR (tag pushes only).
-#   release         GitHub Release with every artifact + SHA256SUMS.txt
-#                   (tag pushes only).
+# Stable desktop artifacts follow release-contract §8 exactly:
+#   Windows amd64: anvil-<version>-windows-amd64.exe (NSIS installer)
+#   macOS arm64:   anvil-<version>-macos-arm64.dmg
+#   Linux amd64:   anvil-<version>-linux-x86_64.AppImage + .tar.gz
+#   Linux arm64:   anvil-<version>-linux-arm64.AppImage + .tar.gz
+# Server binaries are unaffected by §8 and keep the
+# anvil-<version>-server-<os>-<arch> archive names.
 #
-# All builds go through scripts/release.sh (server/desktop/packages) or the
-# Wails Taskfiles (native packaging) so local and CI builds match.
-# Artifacts are unsigned: no code-signing certificates are configured.
+# Jobs:
+#   server                Headless server+web binaries for all OS/arch (CGO=0)
+#                         plus a smoke test of the host binary.
+#   desktop-linux-amd64   Linux x86_64 AppImage + binary tarball.
+#   desktop-linux-arm64   Linux arm64 AppImage + binary tarball.
+#   desktop-windows       NSIS installer from a native Windows build.
+#   desktop-darwin        .dmg from a native macOS arm64 build.
+#   docker                Multi-arch server image to GHCR (tag pushes only).
+#   checksums             Verify the stable asset matrix and write
+#                         SHA256SUMS.txt.
+#   publish               GitHub Release with every artifact (tag pushes only).
+#
+# All builds go through scripts/release.sh (server/desktop-linux) or the
+# Wails Taskfiles (native Windows/macOS packaging) so local and CI builds
+# match. Artifacts are unsigned: no code-signing certificates are configured.
 name: Release
 
 on:
@@ -83,13 +90,17 @@ jobs:
           path: dist-release/anvil-${{ steps.version.outputs.version }}-server-*
           if-no-files-found: error
 
-  desktop-cross:
-    name: Desktop binaries (Docker cross-compile)
+  desktop-linux-amd64:
+    name: Linux desktop x86_64 (AppImage + tar.gz)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -109,6 +120,22 @@ jobs:
           tags: wails-cross
           cache-from: type=gha,scope=wails-cross
           cache-to: type=gha,mode=max,scope=wails-cross
+      # Packaging only needs the CLI, but building wails3 with cgo pulls in
+      # internal/operatingsystem, which requires GTK4/WebKitGTK 6.0 headers
+      # that ubuntu-latest does not ship. A cgo-less CLI runs appimage
+      # generation and desktop-file generation fine.
+      - name: Install wails3 (matches go.mod wails version)
+        env:
+          CGO_ENABLED: "0"
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+      - name: Add Go bin to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Install AppImage runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-4 libglib2.0-bin dpkg-dev pkg-config file
       - name: Determine version
         id: version
         shell: bash
@@ -117,28 +144,33 @@ jobs:
           elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
           else V="0.1.0-dev"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-      - name: Cross-compile desktop binaries
+      - name: Build Linux desktop artifacts
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
           CROSS_IMAGE: wails-cross
-          # linux/arm64 links host GTK/WebKit with gcc and needs an arm64
-          # Docker host; it is built by the desktop-linux-arm64 job instead.
-          DESKTOP_TARGETS: "linux/amd64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
-        run: ./scripts/release.sh desktop
+          LINUX_TARGET: linux/amd64
+        run: ./scripts/release.sh desktop-linux
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: release-desktop
-          path: dist-release/anvil-${{ steps.version.outputs.version }}-desktop-*
+          name: release-linux-x86_64
+          path: |
+            dist-release/anvil-${{ steps.version.outputs.version }}-linux-x86_64.AppImage
+            dist-release/anvil-${{ steps.version.outputs.version }}-linux-x86_64.tar.gz
           if-no-files-found: error
 
   desktop-linux-arm64:
-    name: Desktop linux/arm64 (native ARM)
+    name: Linux desktop arm64 (AppImage + tar.gz)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -158,43 +190,6 @@ jobs:
           tags: wails-cross
           cache-from: type=gha,scope=wails-cross-arm64
           cache-to: type=gha,mode=max,scope=wails-cross-arm64
-      - name: Determine version
-        id: version
-        shell: bash
-        run: |
-          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}";
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
-          else V="0.1.0-dev"; fi
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-      - name: Cross-compile linux/arm64 desktop binary
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          CROSS_IMAGE: wails-cross
-          DESKTOP_TARGETS: "linux/arm64"
-        run: ./scripts/release.sh desktop
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-desktop-linux-arm64
-          path: dist-release/anvil-${{ steps.version.outputs.version }}-desktop-linux-arm64.tar.gz
-          if-no-files-found: error
-
-  linux-packages:
-    name: Linux packages (.deb/.rpm)
-    needs: [desktop-cross, desktop-linux-arm64]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      # Packaging only needs the CLI, but building wails3 with cgo pulls in
-      # internal/operatingsystem, which requires the GTK4/WebKitGTK 6.0 headers
-      # that ubuntu-latest does not ship. A cgo-less CLI runs `tool package`
-      # and `generate .desktop` just fine.
       - name: Install wails3 (matches go.mod wails version)
         env:
           CGO_ENABLED: "0"
@@ -202,6 +197,11 @@ jobs:
       - name: Add Go bin to PATH
         shell: bash
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Install AppImage runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-4 libglib2.0-bin dpkg-dev pkg-config file
       - name: Determine version
         id: version
         shell: bash
@@ -210,29 +210,20 @@ jobs:
           elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
           else V="0.1.0-dev"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-      - name: Download desktop binaries
-        uses: actions/download-artifact@v8
-        with:
-          name: release-desktop
-          path: dist-release
-      - name: Download linux/arm64 desktop binary
-        uses: actions/download-artifact@v8
-        with:
-          name: release-desktop-linux-arm64
-          path: dist-release
-      - name: Stamp packaging version and build packages
+      - name: Build Linux desktop artifacts
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          ./scripts/release.sh stamp
-          ./scripts/release.sh linux-packages
+          COMMIT: ${{ github.sha }}
+          CROSS_IMAGE: wails-cross
+          LINUX_TARGET: linux/arm64
+        run: ./scripts/release.sh desktop-linux
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: release-linux-packages
+          name: release-linux-arm64
           path: |
-            dist-release/*.deb
-            dist-release/*.rpm
+            dist-release/anvil-${{ steps.version.outputs.version }}-linux-arm64.AppImage
+            dist-release/anvil-${{ steps.version.outputs.version }}-linux-arm64.tar.gz
           if-no-files-found: error
 
   desktop-windows:
@@ -282,13 +273,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
-        run: wails3 task windows:package VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }}
+        run: wails3 task windows:package VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }} ARCH=amd64
       - name: Collect artifacts
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist-release
-          cp bin/anvil.exe "dist-release/anvil-${{ steps.version.outputs.version }}-desktop-windows-amd64.exe"
-          cp bin/anvil-amd64-installer.exe "dist-release/anvil-${{ steps.version.outputs.version }}-windows-amd64-installer.exe"
+          installer="bin/anvil-amd64-installer.exe"
+          [ -f "$installer" ] || { echo "::error::missing Windows installer $installer"; exit 1; }
+          cp "$installer" "dist-release/anvil-${VERSION}-windows-amd64.exe"
           ls -la dist-release
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -298,12 +292,20 @@ jobs:
           if-no-files-found: error
 
   desktop-darwin:
-    name: macOS app + dmg
-    runs-on: macos-latest
+    name: macOS arm64 dmg
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Require arm64 runner
+        shell: bash
+        run: |
+          arch="$(uname -m)"
+          if [ "$arch" != "arm64" ]; then
+            echo "::error::macOS desktop must be built on arm64 (got $arch)"
+            exit 1
+          fi
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -329,7 +331,6 @@ jobs:
           elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}";
           else V="0.1.0-dev"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
       - name: Stamp packaging version
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -338,13 +339,15 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VITE_ANVIL_VERSION: v${{ steps.version.outputs.version }}
-        run: wails3 task darwin:package:dmg VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }}
+        run: wails3 task darwin:package:dmg VERSION=${{ steps.version.outputs.version }} COMMIT=${{ github.sha }} ARCH=arm64
       - name: Collect artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist-release
-          arch="$(uname -m)"
-          cp bin/*.dmg "dist-release/anvil-${{ steps.version.outputs.version }}-darwin-${arch}.dmg"
-          ditto -c -k --sequesterRsrc --keepParent "bin/anvil.app" "dist-release/anvil-${{ steps.version.outputs.version }}-darwin-${arch}-app.zip"
+          dmg="$(find bin -maxdepth 1 -type f -name '*.dmg' | head -n1)"
+          [ -n "$dmg" ] || { echo "::error::no .dmg produced"; exit 1; }
+          cp "$dmg" "dist-release/anvil-${VERSION}-macos-arm64.dmg"
           ls -la dist-release
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -403,7 +406,7 @@ jobs:
 
   checksums:
     name: Checksums
-    needs: [server, desktop-cross, desktop-linux-arm64, linux-packages, desktop-windows, desktop-darwin]
+    needs: [server, desktop-linux-amd64, desktop-linux-arm64, desktop-windows, desktop-darwin]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -416,6 +419,10 @@ jobs:
           pattern: "release-*"
           path: dist-release
           merge-multiple: true
+      - name: Verify stable release asset matrix
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: ./scripts/release.sh verify
       - name: Generate checksums
         env:
           VERSION: ${{ github.ref_name }}
