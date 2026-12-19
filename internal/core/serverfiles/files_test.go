@@ -171,4 +171,13 @@ func TestWrite(t *testing.T) {
 	if err := Write(root, "server.properties", strings.Repeat("a", MaxWriteBytes+1), backupDir); err == nil {
 		t.Errorf("oversized write should fail")
 	}
+	if err := Write(root, "exact.txt", strings.Repeat("a", MaxWriteBytes), backupDir); err != nil {
+		t.Errorf("a write at MaxWriteBytes should succeed: %v", err)
+	}
+}
+
+func TestWriteLimitCoversReadLimit(t *testing.T) {
+	if MaxWriteBytes < MaxReadBytes {
+		t.Fatalf("MaxWriteBytes = %d, smaller than MaxReadBytes = %d; an editable file could not be saved", MaxWriteBytes, MaxReadBytes)
+	}
 }
