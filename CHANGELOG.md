@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/loopthread/anvil/compare/v0.1.1...v0.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** align stable desktop packaging with release-contract §8 ([#36](https://github.com/loopthread/anvil/issues/36)) ([79cc819](https://github.com/loopthread/anvil/commit/79cc81921d82078b8edeb4efd7fdbdf8cce2142d))
+* resolve audit findings across core and frontend ([#37](https://github.com/loopthread/anvil/issues/37)) ([59647e1](https://github.com/loopthread/anvil/commit/59647e1216c3d54caa0eb5a051a83de61f729c5f))
+
 ## [0.1.1](https://github.com/loopthread/anvil/compare/v0.1.0...v0.1.1) (2026-12-14)
 
 
