@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/loopthread/anvil/compare/v0.1.2...v0.1.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** pin Linux x86_64 desktop build to Ubuntu 24.04 ([#39](https://github.com/loopthread/anvil/issues/39)) ([f081079](https://github.com/loopthread/anvil/commit/f081079e4993995d65fc3f953a3d5728f1a0657f))
+
 ## [0.1.2](https://github.com/loopthread/anvil/compare/v0.1.1...v0.1.2) (2026-12-19)
 
 
