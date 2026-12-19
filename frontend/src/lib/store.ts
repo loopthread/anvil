@@ -68,10 +68,17 @@ export const runningCount = computed(
   () => state.instances.filter((i) => state.statuses[i.ID]?.running).length,
 );
 
+let refreshSeq = 0;
+
 export async function refreshInstances(showLoading = true): Promise<void> {
+  const seq = ++refreshSeq;
   if (showLoading) state.loading = true;
   try {
-    state.instances = (await InstanceService.ListInstances()) ?? [];
+    const list = (await InstanceService.ListInstances()) ?? [];
+    // Only the newest refresh may update state; a slower earlier response
+    // must not overwrite newer data or clear the loading state of a newer one.
+    if (seq !== refreshSeq) return;
+    state.instances = list;
     state.error = "";
     if (state.selectedId && !state.instances.some((i) => i.ID === state.selectedId)) {
       state.selectedId = "";
@@ -86,36 +93,49 @@ export async function refreshInstances(showLoading = true): Promise<void> {
     }
     await refreshStatuses();
   } catch (e) {
-    state.error = errorMessage(e);
+    if (seq === refreshSeq) state.error = errorMessage(e);
   } finally {
-    state.loading = false;
+    if (seq === refreshSeq) state.loading = false;
   }
 }
 
-let statusRefresh: Promise<void> | null = null;
+let statusSeq = 0;
 
-/** Refresh status and stats; overlapping polls share one request round. */
+/**
+ * Refresh status and stats. Each round is tagged; only the newest round may
+ * commit results, so a poll that started before an action cannot overwrite
+ * the state loaded after it.
+ */
 export function refreshStatuses(): Promise<void> {
-  if (statusRefresh) return statusRefresh;
-  statusRefresh = (async () => {
-    await Promise.all(
-      state.instances.map(async (i) => {
+  const seq = ++statusSeq;
+  const ids = state.instances.map((i) => i.ID);
+  return (async () => {
+    const results = await Promise.all(
+      ids.map(async (id) => {
         try {
           const [st, stats] = await Promise.all([
-            InstanceService.Status(i.ID),
-            InstanceService.Stats(i.ID),
+            InstanceService.Status(id),
+            InstanceService.Stats(id),
           ]);
-          state.statuses[i.ID] = (st ?? {}) as InstanceStatus;
-          state.stats[i.ID] = (stats ?? {}) as InstanceStats;
+          return {
+            id,
+            status: (st ?? {}) as InstanceStatus,
+            stats: (stats ?? {}) as InstanceStats,
+          };
         } catch {
           // Transient: an instance may vanish while we poll.
+          return null;
         }
       }),
     );
-  })().finally(() => {
-    statusRefresh = null;
-  });
-  return statusRefresh;
+    if (seq !== statusSeq) return;
+    const live = new Set(state.instances.map((i) => i.ID));
+    for (const result of results) {
+      if (!result || !live.has(result.id)) continue;
+      state.statuses[result.id] = result.status;
+      state.stats[result.id] = result.stats;
+    }
+  })();
 }
 
 export function startPolling(intervalMs = 4000): void {
