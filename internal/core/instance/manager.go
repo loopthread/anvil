@@ -78,7 +78,11 @@ func (m *Manager) Delete(id string, deleteFiles bool) (err error) {
 	defer func() { task.End(err) }()
 	if m.Proc.IsRunning(id) {
 		task.Stage("Stopping the server")
-		_ = m.stop(id, task)
+		// Refuse to delete a running server's files. If the process exited on
+		// its own while stopping, the "not running" error is harmless.
+		if err := m.stop(id, task); err != nil && m.Proc.IsRunning(id) {
+			return err
+		}
 	}
 	if deleteFiles {
 		task.Stage("Deleting server files")
@@ -614,6 +618,9 @@ func (m *Manager) LogsFiltered(id, query string, n int) []string {
 // ---- Backup interval ----
 
 func (m *Manager) SetBackupInterval(id string, hours int) error {
+	if hours < 0 {
+		hours = 0
+	}
 	return m.Repo().SetBackupInterval(id, hours)
 }
 
