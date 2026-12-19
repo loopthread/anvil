@@ -193,15 +193,18 @@ func (m *Manager) create(ctx context.Context, instID string, parent *progress.Ta
 			return fail(err)
 		}
 		task.Steps(i+1, len(entries))
-		w, err := zw.Create(e.rel)
-		if err != nil {
-			return fail(err)
-		}
+		// Open the source before creating the zip entry, so a file that
+		// vanished (or a dangling symlink) does not leave an empty entry.
 		src, err := os.Open(e.path)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue // removed while the backup was running
 			}
+			return fail(err)
+		}
+		w, err := zw.Create(e.rel)
+		if err != nil {
+			src.Close()
 			return fail(err)
 		}
 		_, err = io.Copy(task.Writer(w), src)
