@@ -76,3 +76,29 @@ func TestInstallerJarWithoutCacheDownloadsEveryTime(t *testing.T) {
 		t.Fatalf("download ran %d times, want 2", got)
 	}
 }
+
+func TestRandomString(t *testing.T) {
+	const allowed = "abcdefghijklmnopqrstuvwxyz0123456789"
+	seen := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		got, err := randomString(32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 32 {
+			t.Fatalf("length = %d, want 32", len(got))
+		}
+		for _, r := range got {
+			if !strings.ContainsRune(allowed, r) {
+				t.Fatalf("randomString returned %q, which is outside %q", got, allowed)
+			}
+		}
+		if seen[got] {
+			t.Fatalf("randomString repeated %q", got)
+		}
+		seen[got] = true
+	}
+	if got, err := randomString(0); err != nil || got != "" {
+		t.Fatalf("randomString(0) = %q, %v; want empty", got, err)
+	}
+}

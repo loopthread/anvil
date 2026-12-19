@@ -286,6 +286,85 @@ func TestUpload(t *testing.T) {
 	}
 }
 
+func TestUploadCleansUpFailedRequests(t *testing.T) {
+	t.Run("duplicate name", func(t *testing.T) {
+		s := testServer(t)
+		s.uploadDir = t.TempDir()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		for _, name := range []string{"a.jar", "a.jar"} {
+			part, err := mw.CreateFormFile("file", name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write([]byte("bytes")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := mw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/upload", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusConflict, rec.Body.String())
+		}
+		if entries, err := os.ReadDir(s.uploadDir); err != nil || len(entries) != 0 {
+			t.Fatalf("upload directory kept failed upload files: %v (err = %v)", entries, err)
+		}
+	})
+
+	t.Run("no files", func(t *testing.T) {
+		s := testServer(t)
+		s.uploadDir = t.TempDir()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		if err := mw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/upload", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusBadRequest, rec.Body.String())
+		}
+		if entries, err := os.ReadDir(s.uploadDir); err != nil || len(entries) != 0 {
+			t.Fatalf("upload directory kept an empty failed upload: %v (err = %v)", entries, err)
+		}
+	})
+
+	t.Run("truncated body", func(t *testing.T) {
+		s := testServer(t)
+		s.uploadDir = t.TempDir()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		part, err := mw.CreateFormFile("file", "partial.jar")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte("partial bytes")); err != nil {
+			t.Fatal(err)
+		}
+		// Deliberately omit the closing boundary.
+		req := httptest.NewRequest(http.MethodPost, "/api/upload", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "secret"})
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code == http.StatusOK {
+			t.Fatalf("truncated upload unexpectedly succeeded: %s", rec.Body.String())
+		}
+		if entries, err := os.ReadDir(s.uploadDir); err != nil || len(entries) != 0 {
+			t.Fatalf("upload directory kept a partial upload: %v (err = %v)", entries, err)
+		}
+	})
+}
+
 func TestNewTokenIsRandom(t *testing.T) {
 	a, err := NewToken()
 	if err != nil {

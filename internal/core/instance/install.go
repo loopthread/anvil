@@ -557,12 +557,27 @@ func slug(s string) string {
 
 func randomString(n int) (string, error) {
 	const letters = "abcdefghijklmnopqrstuvwxyz0123456789"
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
+	if n <= 0 {
+		return "", nil
 	}
-	for i := range b {
-		b[i] = letters[int(b[i])%len(letters)]
+	// Reject the 4 bytes above 252 so every character is equally likely;
+	// plain modulo would make a-d 8/256 likely instead of 7/256.
+	const limit = 256 - (256 % len(letters))
+	out := make([]byte, 0, n)
+	buf := make([]byte, n)
+	for len(out) < n {
+		if _, err := rand.Read(buf); err != nil {
+			return "", err
+		}
+		for _, b := range buf {
+			if int(b) >= limit {
+				continue
+			}
+			out = append(out, letters[int(b)%len(letters)])
+			if len(out) == n {
+				break
+			}
+		}
 	}
-	return string(b), nil
+	return string(out), nil
 }

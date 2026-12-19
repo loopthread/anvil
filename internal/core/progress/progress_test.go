@@ -3,6 +3,7 @@ package progress
 import (
 	"context"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,5 +174,40 @@ func TestWriterStopsOnCancel(t *testing.T) {
 	}()
 	if _, err := io.Copy(task.Writer(io.Discard), endlessReader{}); err == nil {
 		t.Fatal("copy should abort after cancellation")
+	}
+}
+
+func TestAddConcurrentUpdatesDoNotLoseProgress(t *testing.T) {
+	bus := events.New()
+	ch := bus.Subscribe(Topic, 4096)
+	m := NewManager(bus)
+	task := m.Start(context.Background(), KindJavaInstall, "Installing", "")
+	task.StageProgress("Downloading", 0, 5000, UnitBytes)
+
+	const workers, perWorker = 8, 500
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < perWorker; j++ {
+				task.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	task.Finish("")
+
+	var last Event
+	for _, ev := range drain(ch) {
+		if ev.TaskID == task.ID() {
+			last = ev
+		}
+	}
+	if last.Phase != PhaseDone {
+		t.Fatalf("last phase = %q, want done", last.Phase)
+	}
+	if want := int64(workers * perWorker); last.Current != want {
+		t.Fatalf("final current = %d, want %d", last.Current, want)
 	}
 }

@@ -20,8 +20,9 @@ import (
 const (
 	// MaxReadBytes caps how much of a file is sent to the editor.
 	MaxReadBytes = 2 << 20
-	// MaxWriteBytes caps how much the editor may write back.
-	MaxWriteBytes = 1 << 20
+	// MaxWriteBytes caps how much the editor may write back. It must cover
+	// MaxReadBytes so any file the editor can open in full can also be saved.
+	MaxWriteBytes = 2 << 20
 )
 
 // Entry is one directory entry below the server directory.

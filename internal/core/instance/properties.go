@@ -134,11 +134,52 @@ func (l PropertyLine) render() string {
 	return l.Key + "=" + escapePropertyValue(l.Value)
 }
 
+// escapePropertyValue renders a value so java.util.Properties reads back the
+// same text: backslashes are escaped, line breaks become \n, and leading
+// whitespace (which the parser would otherwise trim) is escaped.
 func escapePropertyValue(value string) string {
-	value = strings.ReplaceAll(value, "\r\n", `\n`)
-	value = strings.ReplaceAll(value, "\n", `\n`)
-	value = strings.ReplaceAll(value, "\r", `\n`)
-	return strings.ReplaceAll(value, "\x00", "")
+	var b strings.Builder
+	leading := true
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		switch c {
+		case 0:
+			continue
+		case '\\':
+			b.WriteString(`\\`)
+			leading = false
+		case '\r':
+			if i+1 < len(value) && value[i+1] == '\n' {
+				i++
+			}
+			b.WriteString(`\n`)
+			leading = false
+		case '\n':
+			b.WriteString(`\n`)
+			leading = false
+		case '\f':
+			if leading {
+				b.WriteString(`\f`)
+			} else {
+				b.WriteByte(c)
+			}
+			leading = false
+		case ' ', '\t':
+			if leading {
+				if c == ' ' {
+					b.WriteString(`\ `)
+				} else {
+					b.WriteString(`\t`)
+				}
+			} else {
+				b.WriteByte(c)
+			}
+		default:
+			b.WriteByte(c)
+			leading = false
+		}
+	}
+	return b.String()
 }
 
 // Get returns the effective value for key. Java gives the last duplicate
@@ -227,8 +268,8 @@ func validatePropertyKey(key string) error {
 	if key == "" {
 		return fmt.Errorf("property key is empty")
 	}
-	if strings.ContainsAny(key, " \t\f\r\n=:") {
-		return fmt.Errorf("property key %q cannot contain whitespace, '=' or ':'", key)
+	if strings.ContainsAny(key, " \t\f\r\n=:\\") {
+		return fmt.Errorf("property key %q cannot contain whitespace, '=', ':' or '\\\\'", key)
 	}
 	if strings.HasPrefix(key, "#") || strings.HasPrefix(key, "!") {
 		return fmt.Errorf("property key %q cannot start with %q", key, key[:1])

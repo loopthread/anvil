@@ -150,6 +150,24 @@ func TestCreateIncludesCustomLevelName(t *testing.T) {
 	}
 }
 
+func TestCreateSkipsDanglingWorldFiles(t *testing.T) {
+	f := newFixture(t)
+	if err := os.Symlink("missing-target", filepath.Join(f.serverDir, "world", "dangling.dat")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	bk, err := f.manager.Create(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := zipEntries(t, bk.Path)
+	if _, ok := entries["world/dangling.dat"]; ok {
+		t.Error("a dangling file produced an empty zip entry")
+	}
+	if entries["world/level.dat"] != "world data" {
+		t.Error("a skipped file dropped valid world content")
+	}
+}
+
 func TestCreateNamesAreUnique(t *testing.T) {
 	f := newFixture(t)
 	first, err := f.manager.Create(context.Background(), f.id)

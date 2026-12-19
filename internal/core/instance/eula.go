@@ -27,18 +27,20 @@ func EULAFileAccepted(serverDir string) bool {
 	if err != nil {
 		return false
 	}
+	accepted := false
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "!") {
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok || !strings.EqualFold(strings.TrimSpace(key), "eula") {
 			continue
 		}
-		return strings.EqualFold(strings.TrimSpace(value), "true")
+		// Java properties give the last duplicate key precedence.
+		accepted = strings.EqualFold(strings.TrimSpace(value), "true")
 	}
-	return false
+	return accepted
 }
 
 // WriteEULA records the operator's decision in eula.txt. Anvil only writes

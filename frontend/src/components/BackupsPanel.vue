@@ -74,6 +74,8 @@ async function restore(b: Backup) {
   try {
     await BackupService.Restore(props.instanceId, b.Path);
     toast("Backup restored", "success");
+    // Restore may stop a running server and writes a pre-restore backup.
+    await Promise.all([load(), refreshInstances(false)]);
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {

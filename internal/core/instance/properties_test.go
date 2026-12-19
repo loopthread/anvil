@@ -98,12 +98,34 @@ func TestPropertiesValidate(t *testing.T) {
 	if err := empty.Validate(); err == nil {
 		t.Errorf("empty key should be rejected")
 	}
+	for _, key := range []string{"#comment", "!comment", `a\b`, "a:b", "a=b"} {
+		bad := PropertiesDoc{Lines: []PropertyLine{{Kind: PropertyEntry, Key: key, Value: "x"}}}
+		if err := bad.Validate(); err == nil {
+			t.Errorf("key %q should be rejected", key)
+		}
+	}
 }
 
 func TestPropertiesEscapesNewlines(t *testing.T) {
 	doc := PropertiesDoc{Lines: []PropertyLine{{Kind: PropertyEntry, Key: "motd", Value: "one\ntwo"}}}
 	if got := string(doc.Bytes()); got != "motd=one\\ntwo\n" {
 		t.Errorf("Bytes() = %q", got)
+	}
+}
+
+func TestPropertiesEscapesBackslashesAndLeadingSpace(t *testing.T) {
+	cases := map[string]string{
+		`C:\Users\me`:  `C:\\Users\\me`,
+		"  padded":     `\ \ padded`,
+		"\tindented":   `\tindented`,
+		"a\r\nb\rc":    `a\nb\nc`,
+		"mid  spaces ": "mid  spaces ",
+	}
+	for value, want := range cases {
+		doc := PropertiesDoc{Lines: []PropertyLine{{Kind: PropertyEntry, Key: "k", Value: value}}}
+		if got := string(doc.Bytes()); got != "k="+want+"\n" {
+			t.Errorf("value %q rendered as %q, want %q", value, got, "k="+want+"\n")
+		}
 	}
 }
 

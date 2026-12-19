@@ -285,9 +285,10 @@ func (t *Task) Add(n int64) {
 	}
 	t.mu.Lock()
 	t.current += n
-	current, total, unit := t.current, t.total, t.unit
 	t.mu.Unlock()
-	t.Progress(current, total, unit)
+	// Emit from the locked current value instead of calling Progress with a
+	// snapshot, so concurrent Adds cannot overwrite each other's updates.
+	t.emit(PhaseProgress, false)
 }
 
 // Finish completes the task successfully.

@@ -40,6 +40,12 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	var paths []string
 	for {
 		part, err := reader.NextPart()
@@ -79,10 +85,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, dest)
 	}
 	if len(paths) == 0 {
-		_ = os.RemoveAll(dir)
 		writeJSONError(w, http.StatusBadRequest, "no files uploaded")
 		return
 	}
+	keep = true
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string][]string{"paths": paths})
 }

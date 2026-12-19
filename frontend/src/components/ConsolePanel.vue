@@ -28,6 +28,7 @@ let lastQuery = "";
 let timer: number | undefined;
 let queryTimer: number | undefined;
 let pollBusy = false;
+let clearToken = 0;
 
 const running = computed(() => isRunning(props.instanceId));
 
@@ -61,17 +62,24 @@ function newLines(prev: string[], next: string[]): string[] {
 async function poll() {
   if (paused.value || !props.instanceId || pollBusy) return;
   pollBusy = true;
+  const token = clearToken;
+  const instanceId = props.instanceId;
   try {
     const q = query.value.trim();
     const out = q
-      ? await InstanceService.LogsFiltered(props.instanceId, q, 500)
-      : await InstanceService.Logs(props.instanceId, 500);
+      ? await InstanceService.LogsFiltered(instanceId, q, 500)
+      : await InstanceService.Logs(instanceId, 500);
+    if (instanceId !== props.instanceId) return;
     if (out) {
       if (q !== lastQuery) {
         // A different filter is a different stream: start over.
         lastQuery = q;
         lastWindow.value = out;
         lines.value = out;
+      } else if (token !== clearToken) {
+        // The view was cleared while this request was in flight. Advance the
+        // comparison window without restoring the lines that were cleared.
+        lastWindow.value = out;
       } else if (!out.length && lastWindow.value.length) {
         // The log source was reset (server restarted).
         lastWindow.value = out;
@@ -128,6 +136,9 @@ function historyNext() {
 
 function clearView() {
   lines.value = [];
+  // Keep lastWindow so the next poll only appends lines that arrive after
+  // the clear, and bump the token so an in-flight poll cannot refill the view.
+  clearToken++;
 }
 
 function scrollToBottom() {

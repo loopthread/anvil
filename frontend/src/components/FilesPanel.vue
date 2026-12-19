@@ -23,6 +23,9 @@ const running = computed(() => isRunning(props.instanceId));
 const dirty = computed(() => !!file.value && draft.value !== file.value.text);
 const editable = computed(() => !!file.value && !file.value.binary && !file.value.truncated);
 let unregisterGuard: (() => void) | null = null;
+// Latest list/open request wins, so a slow response cannot replace newer
+// entries or the file the user just opened.
+let requestSeq = 0;
 
 const crumbs = computed(() => {
   const out = [{ label: "server", path: "" }];
@@ -48,19 +51,23 @@ async function confirmDiscard(): Promise<boolean> {
 async function list(rel = dir.value) {
   if (!props.instanceId) return;
   if (rel !== dir.value && !(await confirmDiscard())) return;
+  const seq = ++requestSeq;
+  const instanceId = props.instanceId;
   loading.value = true;
   error.value = "";
   try {
-    entries.value = (await ConfigService.ListFiles(props.instanceId, rel)) ?? [];
+    const next = (await ConfigService.ListFiles(instanceId, rel)) ?? [];
+    if (seq !== requestSeq || instanceId !== props.instanceId) return;
+    entries.value = next;
     if (rel !== dir.value) {
       dir.value = rel;
       file.value = null;
       draft.value = "";
     }
   } catch (e) {
-    error.value = errorMessage(e);
+    if (seq === requestSeq && instanceId === props.instanceId) error.value = errorMessage(e);
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 
@@ -80,16 +87,19 @@ async function open(entry: ServerFileEntry) {
     return;
   }
   if (!(await confirmDiscard())) return;
+  const seq = ++requestSeq;
+  const instanceId = props.instanceId;
   loading.value = true;
   error.value = "";
   try {
-    const content = await ConfigService.ReadFile(props.instanceId, entry.path);
+    const content = await ConfigService.ReadFile(instanceId, entry.path);
+    if (seq !== requestSeq || instanceId !== props.instanceId) return;
     file.value = content;
     draft.value = content.text;
   } catch (e) {
-    error.value = errorMessage(e);
+    if (seq === requestSeq && instanceId === props.instanceId) error.value = errorMessage(e);
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 
@@ -125,9 +135,12 @@ function onEditorKey(e: KeyboardEvent) {
 watch(
   () => props.instanceId,
   () => {
+    requestSeq++;
     dir.value = "";
+    entries.value = [];
     file.value = null;
     draft.value = "";
+    error.value = "";
     list("");
   },
 );

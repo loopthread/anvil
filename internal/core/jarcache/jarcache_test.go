@@ -220,3 +220,27 @@ func TestKeyNameIsPortable(t *testing.T) {
 		}
 	}
 }
+
+func TestOversizedDownloadStillInstalls(t *testing.T) {
+	cache := New(t.TempDir(), func() int64 { return 100 })
+	var calls atomic.Int32
+	body := strings.Repeat("x", 200)
+	dest := filepath.Join(t.TempDir(), "server.jar")
+	if err := cache.CopyInto("big", dest, fetchFunc(&calls, body)); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, dest); got != body {
+		t.Fatalf("installed file length = %d, want %d", len(got), len(body))
+	}
+	// The object is evicted after the copy so the cache stays within budget.
+	objects, err := os.ReadDir(cache.objectsDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(objects) != 0 {
+		t.Fatalf("objects after prune = %d, want 0", len(objects))
+	}
+	if _, err := os.Stat(cache.keyPath("big")); !os.IsNotExist(err) {
+		t.Fatal("the key of the evicted oversized object survived the prune")
+	}
+}

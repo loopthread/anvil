@@ -399,3 +399,23 @@ func TestRCONCanBeDisabled(t *testing.T) {
 		t.Fatalf("server.properties still disables RCON:\n%s", props)
 	}
 }
+
+func TestBackupSettingsClampNegativeValues(t *testing.T) {
+	m, _ := newManagerFixture(t)
+	if err := m.SetBackupInterval("test", -3); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetBackupKeep("test", -2); err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.Get("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.BackupIntervalHours != 0 {
+		t.Fatalf("BackupIntervalHours = %d, want 0", in.BackupIntervalHours)
+	}
+	if in.BackupKeep != 0 {
+		t.Fatalf("BackupKeep = %d, want 0", in.BackupKeep)
+	}
+}
