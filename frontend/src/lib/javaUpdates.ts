@@ -26,6 +26,7 @@ const state = reactive<JavaUpdatesState>({
 });
 let timer: number | undefined;
 let inflight: Promise<void> | null = null;
+let pendingForce: Promise<void> | null = null;
 
 export function useJavaUpdates() {
   return state;
@@ -39,14 +40,22 @@ export function availableJavaUpdates(): JavaUpdateInfo[] {
 export function checkJavaUpdates(force = false): Promise<void> {
   if (!force && !useSettings().values.CheckJavaUpdates) return Promise.resolve();
   if (inflight) {
+    if (!force) return inflight;
     // A forced check after an update must not reuse stale in-flight results.
-    return force ? inflight.then(() => checkJavaUpdates(true)) : inflight;
+    // Queue one fresh check after it, coalescing repeated forced callers.
+    if (!pendingForce) {
+      pendingForce = inflight.then(() => {
+        pendingForce = null;
+        return checkJavaUpdates(true);
+      });
+    }
+    return pendingForce;
   }
   if (!force && state.checkedAt && Date.now() - state.checkedAt < MIN_GAP) {
     return Promise.resolve();
   }
   state.checking = true;
-  inflight = (async () => {
+  const request = (async () => {
     try {
       const list = (await JavaService.CheckUpdates()) ?? [];
       const next: Record<number, JavaUpdateInfo> = {};
@@ -57,12 +66,17 @@ export function checkJavaUpdates(force = false): Promise<void> {
     } catch (e) {
       // Offline or provider trouble: keep the previous results.
       state.error = errorMessage(e);
-    } finally {
-      state.checking = false;
-      inflight = null;
     }
   })();
-  return inflight;
+  inflight = request;
+  const clear = () => {
+    if (inflight === request) {
+      inflight = null;
+      state.checking = false;
+    }
+  };
+  void request.then(clear, clear);
+  return request;
 }
 
 export function startJavaUpdateChecks(intervalMs = CHECK_INTERVAL): void {

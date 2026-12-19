@@ -24,6 +24,7 @@ const state = reactive<AppUpdatesState>({
   dismissedFor: "",
 });
 let inflight: Promise<void> | null = null;
+let pendingForce: Promise<void> | null = null;
 
 export function useAppUpdates() {
   return state;
@@ -31,9 +32,20 @@ export function useAppUpdates() {
 
 /** Refresh the update status. Concurrent calls share one request. */
 export function checkAppUpdates(force = false): Promise<void> {
-  if (inflight) return inflight;
+  if (inflight) {
+    if (!force) return inflight;
+    // A forced check (for example after changing the update channel) must
+    // not reuse an older in-flight result. Coalesce repeated forced callers.
+    if (!pendingForce) {
+      pendingForce = inflight.then(() => {
+        pendingForce = null;
+        return checkAppUpdates(true);
+      });
+    }
+    return pendingForce;
+  }
   state.checking = true;
-  inflight = (async () => {
+  const request = (async () => {
     try {
       state.status = force ? await UpdateService.CheckNow() : await UpdateService.Check();
       state.error = "";
@@ -41,12 +53,17 @@ export function checkAppUpdates(force = false): Promise<void> {
       // Offline or GitHub trouble: keep the previous status.
       state.error = errorMessage(e);
       if (force) toast(errorMessage(e), "error");
-    } finally {
-      state.checking = false;
-      inflight = null;
     }
   })();
-  return inflight;
+  inflight = request;
+  const clear = () => {
+    if (inflight === request) {
+      inflight = null;
+      state.checking = false;
+    }
+  };
+  void request.then(clear, clear);
+  return request;
 }
 
 /** Install the available update in place, then offer to restart into it. */
