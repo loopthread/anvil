@@ -92,7 +92,10 @@ jobs:
 
   desktop-linux-amd64:
     name: Linux desktop x86_64 (AppImage + tar.gz)
-    runs-on: ubuntu-latest
+    # Pin both Linux desktop jobs to Ubuntu 24.04. The wails3 v3.0.0 AppImage
+    # helper bundles GTK via linuxdeploy-plugin-gtk, whose GTK 4 module
+    # layout does not match Ubuntu 26.04 (currently ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - name: Checkout
@@ -122,8 +125,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=wails-cross
       # Packaging only needs the CLI, but building wails3 with cgo pulls in
       # internal/operatingsystem, which requires GTK4/WebKitGTK 6.0 headers
-      # that ubuntu-latest does not ship. A cgo-less CLI runs appimage
-      # generation and desktop-file generation fine.
+      # the runner image does not ship by default. A cgo-less CLI runs
+      # appimage generation and desktop-file generation fine.
       - name: Install wails3 (matches go.mod wails version)
         env:
           CGO_ENABLED: "0"
