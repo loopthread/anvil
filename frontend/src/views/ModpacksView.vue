@@ -58,9 +58,10 @@ async function openPrismImport() {
   importSource.value = "prism";
 }
 
-function onImported() {
+async function onImported(instance: Instance) {
   importSource.value = null;
-  refreshInstances(false);
+  store.selectedId = instance.ID;
+  await refreshInstances(false);
 }
 
 const exportState = reactive({
@@ -110,7 +111,14 @@ async function search() {
   }
 }
 
+// Each selection gets a fresh token so a slow response for an earlier project
+// cannot overwrite the versions shown for the current one.
+let selectionToken = 0;
+
 async function selectProject(p: ModpackProject) {
+  const token = ++selectionToken;
+  const mcFilter = mc.value;
+  const loaderFilter = loader.value;
   selected.value = p;
   versions.value = [];
   selectedVersionId.value = "";
@@ -118,13 +126,16 @@ async function selectProject(p: ModpackProject) {
   versionsLoading.value = true;
   error.value = "";
   try {
-    versions.value =
-      (await ModpackService.GetVersions(provider, p.ID, mc.value, loader.value)) ?? [];
-    if (versions.value.length) selectedVersionId.value = versions.value[0].ID;
+    const list =
+      (await ModpackService.GetVersions(provider, p.ID, mcFilter, loaderFilter)) ?? [];
+    if (token !== selectionToken) return;
+    versions.value = list;
+    if (list.length) selectedVersionId.value = list[0].ID;
   } catch (e) {
+    if (token !== selectionToken) return;
     error.value = errorMessage(e);
   } finally {
-    versionsLoading.value = false;
+    if (token === selectionToken) versionsLoading.value = false;
   }
 }
 
@@ -174,6 +185,7 @@ async function sync(id: string) {
   try {
     await ModpackService.Sync(id);
     toast("Mods synced to modpack", "success");
+    await refreshInstances(false);
   } catch (e) {
     toast(errorMessage(e), "error");
   } finally {
