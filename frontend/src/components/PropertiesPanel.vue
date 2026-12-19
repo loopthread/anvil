@@ -122,8 +122,11 @@ function removeRow(row: Row) {
 function addProperty() {
   const key = newKey.value.trim();
   if (!key || !doc.value) return;
-  if (!/^[^\s=:]+$/.test(key)) {
-    toast("A key cannot contain spaces, '=' or ':'", "error");
+  if (/[\s=:\\]/.test(key) || key.startsWith("#") || key.startsWith("!")) {
+    toast(
+      "A key cannot contain whitespace, '=', ':' or a backslash, or start with '#' or '!'",
+      "error",
+    );
     return;
   }
   if (rows.value.some((r) => r.line.key === key)) {
@@ -135,6 +138,12 @@ function addProperty() {
   newKey.value = "";
   newValue.value = "";
   search.value = "";
+}
+
+// v-model on a number input casts to a JS number, but PropertyLine.Value is a
+// string in the Go API. Keep the edited value as text.
+function onIntInput(row: Row, event: Event) {
+  row.line.value = (event.target as HTMLInputElement).value;
 }
 
 async function confirmDiscard(): Promise<boolean> {
@@ -233,9 +242,10 @@ onUnmounted(() => unregisterGuard?.());
             </select>
             <input
               v-else-if="row.spec?.type === 'int'"
-              v-model="row.line.value"
+              :value="row.line.value"
               type="number"
               :disabled="row.spec?.managed"
+              @input="onIntInput(row, $event)"
             />
             <input v-else v-model="row.line.value" :disabled="row.spec?.managed" />
           </div>
