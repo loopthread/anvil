@@ -69,59 +69,63 @@ type entry struct {
 // when the cache has no verified copy. Callers own dest; cache objects are
 // never handed out for writing.
 func (c *Cache) CopyInto(key, dest string, download func(dest string) error) error {
-	path, err := c.fetch(key, download)
+	path, stored, err := c.fetch(key, download)
 	if err != nil {
 		return err
+	}
+	if stored {
+		// Enforce the budget after copying, not inside fetch: pruning first
+		// could evict the object that is about to be installed (for example
+		// when it alone is larger than the cache budget).
+		defer c.prune()
 	}
 	return fsutil.CopyFile(path, dest)
 }
 
 // fetch returns a path to a verified copy of the jar for key, downloading and
-// storing it when necessary.
-func (c *Cache) fetch(key string, download func(dest string) error) (string, error) {
+// storing it when necessary. stored reports whether the returned path is a
+// freshly downloaded object that has not been pruned yet.
+func (c *Cache) fetch(key string, download func(dest string) error) (path string, stored bool, err error) {
 	if c == nil || c.dir == "" {
-		return "", fmt.Errorf("jar cache is not configured")
+		return "", false, fmt.Errorf("jar cache is not configured")
 	}
 	name := keyName(key)
 	if path, ok := c.lookup(name); ok {
-		return path, nil
+		return path, false, nil
 	}
 	if err := os.MkdirAll(c.objectsDir(), 0o700); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := os.MkdirAll(c.keysDir(), 0o700); err != nil {
-		return "", err
+		return "", false, err
 	}
 	// Download beside the objects so the final move is a rename.
 	tmp, err := os.CreateTemp(c.dir, ".download-*")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
 	defer os.Remove(tmpPath)
 	if err := download(tmpPath); err != nil {
-		return "", err
+		return "", false, err
 	}
 	sum, size, err := hashFile(tmpPath)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	object := filepath.Join(c.objectsDir(), sum)
 	if err := os.Rename(tmpPath, object); err != nil {
-		return "", err
+		return "", false, err
 	}
 	// A failure to record the key only costs a re-download next time, so the
 	// freshly downloaded jar is still worth using for this install.
-	if err := writeEntry(c.keyPath(name), entry{
+	_ = writeEntry(c.keyPath(name), entry{
 		SHA256:   sum,
 		Size:     size,
 		StoredAt: time.Now().UTC(),
-	}); err != nil {
-		return object, nil
-	}
-	c.prune()
-	return object, nil
+	})
+	return object, true, nil
 }
 
 // lookup returns the stored object for a key when it still matches its digest.
