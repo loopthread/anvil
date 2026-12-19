@@ -256,6 +256,22 @@ func TestWriteEULAAndFileAccepted(t *testing.T) {
 	if !EULAFileAccepted(dir) {
 		t.Fatal("the value comparison should ignore case and comments")
 	}
+	// The server reads eula.txt as a properties file: the last eula entry wins.
+	for _, tc := range []struct {
+		content string
+		want    bool
+	}{
+		{"eula=true\neula=false\n", false},
+		{"eula=false\neula=true\n", true},
+		{"eula=true\n# eula=false\n", true},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "eula.txt"), []byte(tc.content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := EULAFileAccepted(dir); got != tc.want {
+			t.Errorf("EULAFileAccepted(%q) = %v, want %v", tc.content, got, tc.want)
+		}
+	}
 }
 
 func TestStartRefusesWithoutEULA(t *testing.T) {
